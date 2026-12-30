@@ -1487,7 +1487,9 @@ def sync(
                     bone_pos_scale=1.0,
                     anim_fbx_clips=ward_clips,
                 )
-                model_info["anim_clips"] = [cname for cname, _ in ward_clips]
+                upgraded_ward = upgrade_ward_glb_distinct_animations(glb_file)
+                model_info["size_kb"] = upgraded_ward["size_kb"]
+                model_info["anim_clips"] = upgraded_ward["clips"]
             else:
                 model_info = _fbx_to_glb(
                     fbx_file,

@@ -21,25 +21,25 @@ const CATEGORY_LABELS = {
   status: "状态与受击",
 };
 
-// Built-in metadata for the 17 official Dota 2 Juggernaut clips so UI renders immediately on boot
+// Built-in metadata for the 17 official Dota 2 Juggernaut clips (100% aligned with site/data/jugg_animations.json)
 const BUILTIN_HERO_ANIM_META = [
-  { id: "idle", label: "Idle · 待机", category: "locomotion", duration_sec: 1.5, fps: 30, keyframes: 46 },
-  { id: "idle_rare", label: "Idle Rare · 稀有待机", category: "locomotion", duration_sec: 4.5, fps: 30, keyframes: 136 },
-  { id: "idle_injured", label: "Idle Injured · 重伤待机", category: "status", duration_sec: 1.6667, fps: 30, keyframes: 51 },
-  { id: "run", label: "Run · 奔跑", category: "locomotion", duration_sec: 0.7333, fps: 30, keyframes: 23 },
-  { id: "run_haste", label: "Run Haste · 极速冲刺", category: "locomotion", duration_sec: 0.6, fps: 30, keyframes: 19 },
-  { id: "run_injured", label: "Run Injured · 重伤奔跑", category: "status", duration_sec: 0.8, fps: 30, keyframes: 25 },
-  { id: "attack", label: "Attack 1 · 普攻劈砍", category: "combat", duration_sec: 1.0, fps: 30, keyframes: 31 },
-  { id: "attack2", label: "Attack 2 · 反手斩击", category: "combat", duration_sec: 1.0, fps: 30, keyframes: 31 },
-  { id: "attack_crit", label: "Attack Crit · 暴击重斩", category: "combat", duration_sec: 1.0, fps: 30, keyframes: 31 },
-  { id: "blade_fury", label: "Blade Fury · 剑刃风暴", category: "ability", duration_sec: 0.6, fps: 30, keyframes: 19 },
-  { id: "omnislash", label: "Omnislash · 无敌斩", category: "ability", duration_sec: 0.3, fps: 30, keyframes: 10 },
-  { id: "loadout", label: "Loadout · 展示待机", category: "showcase", duration_sec: 1.5, fps: 30, keyframes: 46 },
-  { id: "spawn", label: "Spawn · 登场亮相", category: "showcase", duration_sec: 1.5, fps: 30, keyframes: 46 },
-  { id: "victory", label: "Victory · 胜利动作", category: "showcase", duration_sec: 4.5, fps: 30, keyframes: 136 },
-  { id: "taunt", label: "Taunt · 嘲讽", category: "showcase", duration_sec: 1.4667, fps: 30, keyframes: 45 },
-  { id: "idle_spin_sword", label: "Spin Sword · 耍剑待机", category: "showcase", duration_sec: 2.0, fps: 30, keyframes: 61 },
-  { id: "death", label: "Death · 阵亡倒地", category: "status", duration_sec: 3.1, fps: 30, keyframes: 94 },
+  { id: "idle", label: "Idle · 待机", category: "locomotion", duration_sec: 3.433, fps: 30.0, keyframes: 104 },
+  { id: "idle2", label: "Idle Alt · 换势待机", category: "locomotion", duration_sec: 3.433, fps: 30.0, keyframes: 104 },
+  { id: "idle_spin_sword", label: "Spin Sword · 耍剑待机", category: "locomotion", duration_sec: 2.0, fps: 30.0, keyframes: 61 },
+  { id: "run", label: "Run · 奔跑", category: "locomotion", duration_sec: 0.667, fps: 30.0, keyframes: 21 },
+  { id: "run_chase", label: "Run Chase · 追击疾跑", category: "locomotion", duration_sec: 0.667, fps: 30.0, keyframes: 21 },
+  { id: "attack", label: "Attack 1 · 普攻一", category: "combat", duration_sec: 0.967, fps: 30.0, keyframes: 30 },
+  { id: "attack2", label: "Attack 2 · 普攻二", category: "combat", duration_sec: 0.967, fps: 30.0, keyframes: 30 },
+  { id: "attack_crit", label: "Blade Dance · 暴击", category: "combat", duration_sec: 0.967, fps: 30.0, keyframes: 30 },
+  { id: "blade_fury", label: "Blade Fury · 剑刃风暴", category: "ability", duration_sec: 1.0, fps: 30.0, keyframes: 31 },
+  { id: "healing_ward", label: "Healing Ward · 治疗守卫", category: "ability", duration_sec: 0.833, fps: 30.0, keyframes: 26 },
+  { id: "omnislash", label: "Omnislash · 无敌斩", category: "ability", duration_sec: 0.48, fps: 30.0, keyframes: 15 },
+  { id: "loadout", label: "Loadout · 展示待机", category: "showcase", duration_sec: 10.3, fps: 30.0, keyframes: 310 },
+  { id: "spawn", label: "Spawn · 登场", category: "showcase", duration_sec: 1.3, fps: 29.2, keyframes: 39 },
+  { id: "victory", label: "Victory · 胜利", category: "showcase", duration_sec: 2.933, fps: 30.0, keyframes: 89 },
+  { id: "taunt", label: "Taunt · 磨剑嘲讽", category: "showcase", duration_sec: 4.867, fps: 30.0, keyframes: 147 },
+  { id: "stun", label: "Stun · 眩晕", category: "status", duration_sec: 2.0, fps: 30.0, keyframes: 61 },
+  { id: "death", label: "Death · 阵亡", category: "status", duration_sec: 0.967, fps: 30.0, keyframes: 30 },
 ];
 
 const WEAPON_MOUNT_BONES = new Set(["sword_1", "sword_2"]);
@@ -89,16 +89,16 @@ class Workbench3DViewer {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    // Slightly pulled-back and elevated default framing so overhead slashes & taunt blade tips never clip
-    this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.05, 40);
-    this.camera.position.set(2.05, 1.56, 3.35);
+    // Frustum-calibrated default framing so Attack 1 & Taunt weapon/body vertices stay within NDC [-0.96, +0.96] on desktop & mobile
+    this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.05, 60);
+    this.camera.position.set(3.5, 2.35, 6.1);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
-    this.controls.target.set(0.22, 1.04, 0);
+    this.controls.target.set(-0.15, 1.35, 0.35);
     this.controls.minDistance = 0.45;
-    this.controls.maxDistance = 8.5;
+    this.controls.maxDistance = 14.0;
     this.controls.maxPolarAngle = Math.PI * 0.54;
 
     this._setupLightsAndStage();
@@ -536,7 +536,12 @@ class Workbench3DViewer {
           }
 
           if (WEAPON_MOUNT_BONES.has(targetBone.name)) {
-            // Guardrail: strip abnormal cm-scale or palm-detaching translation tracks on sword_1/sword_2
+            // Convert residual cm-scale weapon mount tracks to meters before validating palm-pivot compensation
+            if (maxAbs > 1.0) {
+              for (let i = 0; i < cloned.values.length; i++) cloned.values[i] *= 0.01;
+              maxAbs *= 0.01;
+            }
+            // Preserve legitimate metric palm-pivot rotation compensation (<= 0.25 m); strip anomalous flying-sword detachment
             let maxDrift = 0;
             if (restPos) {
               for (let i = 0; i + 2 < cloned.values.length; i += 3) {
@@ -547,7 +552,7 @@ class Workbench3DViewer {
                 if (d > maxDrift) maxDrift = d;
               }
             }
-            if (maxAbs > 0.5 || maxDrift > 0.025) {
+            if (maxAbs > 0.25 || maxDrift > 0.25) {
               continue;
             }
           } else if (targetBone.name === "root") {
@@ -770,17 +775,26 @@ class Workbench3DViewer {
       b.classList.toggle("active", b.dataset.heroAnim === clipName);
     });
 
-    // If user clicks before juggernaut_anims.glb finishes loading, queue pendingHeroClip and notify immediately
-    if (clipName !== "bind" && (!this.heroMixer || !this.heroClips.has(clipName))) {
+    // If user selects any clip (including Bind Pose) before juggernaut_anims.glb finishes loading, preserve pendingHeroClip
+    if (!this.heroAnimPackReady) {
+      this.pendingHeroClip = clipName;
+      if (clipName !== "bind") {
+        this._setNotice(`正在加载官方动作包并切换至「${this._getClipLabel(clipName)}」...`);
+        this._updateAnimMetaUi();
+        this._syncTimelineUi();
+        this._updateHud();
+        return;
+      }
+    } else if (clipName !== "bind" && (!this.heroMixer || !this.heroClips.has(clipName))) {
       this.pendingHeroClip = clipName;
       this._setNotice(`正在加载官方动作包并切换至「${this._getClipLabel(clipName)}」...`);
       this._updateAnimMetaUi();
       this._syncTimelineUi();
       this._updateHud();
       return;
+    } else {
+      this.pendingHeroClip = null;
     }
-
-    this.pendingHeroClip = null;
     if (this.heroMixer) {
       this.heroMixer.stopAllAction();
     }
@@ -924,6 +938,7 @@ class Workbench3DViewer {
     this.wardRoot = null;
     this.heroActiveAction = null;
     this.wardActiveAction = null;
+    this.heroAnimPackReady = false;
     this.bonesByName = {};
     this.bonesByLower = {};
     this.restPose = {};
@@ -994,13 +1009,15 @@ class Workbench3DViewer {
           ? this.gltfLoader.loadAsync(this._withVer(`./${data.base_model.path}`))
           : Promise.resolve(null);
 
-      const slotPromises = (data.slots || []).map((slot) =>
-        slot.model && slot.model.path
+      const slotPromises = (data.slots || []).map((slot) => {
+        const p = slot.model && slot.model.path
           ? this.gltfLoader
               .loadAsync(this._withVer(`./${slot.model.path}`))
               .then((gltf) => ({ slot, gltf }))
-          : Promise.resolve({ slot, gltf: null })
-      );
+          : Promise.resolve({ slot, gltf: null });
+        p.catch(() => {});
+        return p;
+      });
 
       const manifestPath = data.hero_anim_pack?.manifest_path || "data/jugg_animations.json";
       const manifestPromise = data.hero_anim_pack?.path
@@ -1012,6 +1029,8 @@ class Workbench3DViewer {
       const animPromise = data.hero_anim_pack?.path
         ? this.gltfLoader.loadAsync(this._withVer(`./${data.hero_anim_pack.path}`))
         : Promise.resolve(null);
+      // Attach rejection sink immediately to avoid unhandledrejection if animPromise settles before await basePromise
+      animPromise.catch(() => {});
 
       // Update manifest metadata as soon as JSON resolves (typically <20ms)
       manifestPromise.then((manifestRes) => {
@@ -1323,19 +1342,19 @@ class Workbench3DViewer {
   }
 
   setCameraPreset(preset) {
-    const t = [0, 1.04, 0];
+    const t = [0, 1.3, 0.2];
     if (preset === "front") {
       this.controls.target.set(...t);
-      this.camera.position.set(0, 1.26, 3.35);
+      this.camera.position.set(0, 1.65, 5.8);
     } else if (preset === "side") {
       this.controls.target.set(...t);
-      this.camera.position.set(3.35, 1.26, 0);
+      this.camera.position.set(5.8, 1.65, 0);
     } else if (preset === "back") {
       this.controls.target.set(...t);
-      this.camera.position.set(0, 1.28, -3.35);
+      this.camera.position.set(0, 1.65, -5.8);
     } else {
-      this.controls.target.set(0.22, 1.04, 0);
-      this.camera.position.set(2.05, 1.56, 3.35);
+      this.controls.target.set(-0.15, 1.35, 0.35);
+      this.camera.position.set(3.5, 2.35, 6.1);
     }
     this.controls.update();
   }

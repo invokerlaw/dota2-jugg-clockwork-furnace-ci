@@ -74,7 +74,7 @@
 
       <div class="v3d-shell" id="v3d-dropzone">
         <div class="v3d-workspace">
-          <aside class="v3d-controls-col" aria-label="3D 动作与材质控制栏">
+          <div class="v3d-controls-col v3d-hero-controls" aria-label="主宰核心动作控制栏">
             <div class="v3d-toolbar v3d-toolbar-compact">
               <div class="v3d-group v3d-group-full">
                 <span class="v3d-label">主宰官方动作</span>
@@ -121,7 +121,17 @@
             <div class="v3d-notice" id="v3d-anim-notice">
               正在并行加载主宰 52 骨底模、6 槽位与 <code>models/juggernaut_anims.glb</code> 官方动画包，可直接预选任意动作。
             </div>
+          </div>
 
+          <div class="v3d-stage-col">
+            <div class="v3d-stage">
+              <div id="viewer3d-canvas" class="v3d-canvas"></div>
+              <div id="viewer3d-loading" class="v3d-loading">正在初始化 WebGL 3D 渲染管线...</div>
+              <div id="viewer3d-hud" class="v3d-hud"></div>
+            </div>
+          </div>
+
+          <aside class="v3d-controls-col v3d-secondary-controls" aria-label="守卫、换装与材质控制栏">
             <div class="v3d-toolbar v3d-toolbar-sub">
               <div class="v3d-group v3d-group-col">
                 <div class="v3d-ward-head">
@@ -175,14 +185,6 @@
               </div>
             </details>
           </aside>
-
-          <div class="v3d-stage-col">
-            <div class="v3d-stage">
-              <div id="viewer3d-canvas" class="v3d-canvas"></div>
-              <div id="viewer3d-loading" class="v3d-loading">正在初始化 WebGL 3D 渲染管线...</div>
-              <div id="viewer3d-hud" class="v3d-hud"></div>
-            </div>
-          </div>
         </div>
       </div>
     </section>

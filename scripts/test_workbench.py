@@ -787,16 +787,61 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
             "WEAPON_MOUNT_BONES",
             "_syncWardTimelineUi",
             "v3d-ward-time-readout",
-            "2.05, 1.56, 3.35",
+            "3.5, 2.35, 6.1",
             "v3d-retry-btn",
         ):
             self.assertIn(token, js, f"viewer3d.js missing required fix token: {token}")
 
-        # P1 side-by-side desktop layout + ward frame readout + touch-action
+        # P1 side-by-side desktop layout + mobile hero-controls directly above 3D canvas + ward frame readout + touch-action
         self.assertIn('id="v3d-ward-time-readout"', html)
         self.assertIn('class="v3d-workspace"', html)
         self.assertIn("@media (min-width: 1024px)", css)
         self.assertIn("touch-action: manipulation", css)
+
+        pos_hero_ctrl = html.index("v3d-hero-controls")
+        pos_stage_col = html.index("v3d-stage-col")
+        pos_secondary_ctrl = html.index("v3d-secondary-controls")
+        self.assertLess(
+            pos_hero_ctrl,
+            pos_stage_col,
+            "Hero animation controls must appear immediately before 3D stage on mobile",
+        )
+        self.assertLess(
+            pos_stage_col,
+            pos_secondary_ctrl,
+            "Secondary controls (ward/equip/base/shader) must appear after 3D stage on mobile",
+        )
+
+        # Ensure sync_workbench_data.py upgrades ward animations after FBX->GLB export
+        sync_src = (REPO_ROOT / "scripts" / "sync_workbench_data.py").read_text(encoding="utf-8")
+        self.assertIn("upgrade_ward_glb_distinct_animations(glb_file)", sync_src)
+
+    def test_node_dom_three_runtime_e2e(self) -> None:
+        """Run real Node DOM + Three.js runtime regression tests against site/viewer3d.js & site/app.js."""
+        node_bin = (
+            shutil.which("node")
+            or next(
+                (p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if Path(p).is_file()),
+                None,
+            )
+        )
+        self.assertIsNotNone(node_bin, "Node.js binary not found (checked PATH, /opt/homebrew/bin/node, /usr/local/bin/node)")
+        runtime_script = REPO_ROOT / "scripts" / "test_runtime_node.mjs"
+        self.assertTrue(runtime_script.is_file(), "Missing scripts/test_runtime_node.mjs")
+
+        proc = subprocess.run(
+            [node_bin, str(runtime_script)],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            proc.returncode,
+            0,
+            msg=f"Node runtime E2E failed (rc={proc.returncode}):\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
+        )
+        self.assertIn("ALL 6 NODE DOM + THREE.JS RUNTIME REGRESSION TESTS PASSED!", proc.stdout)
 
 
 if __name__ == "__main__":

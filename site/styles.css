@@ -442,17 +442,44 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
   background: #0b0e13;
 }
 
+.v3d-secondary-controls {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+
+@media (max-width: 1023px) {
+  .v3d-anim-bar {
+    max-height: 92px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+}
+
 @media (min-width: 1024px) {
   .v3d-workspace {
     grid-template-columns: 420px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
     align-items: stretch;
   }
 
-  .v3d-controls-col {
+  .v3d-hero-controls {
+    grid-column: 1;
+    grid-row: 1;
     border-bottom: 0;
     border-right: 1px solid var(--border);
-    max-height: 700px;
-    overflow-y: auto;
+  }
+
+  .v3d-secondary-controls {
+    grid-column: 1;
+    grid-row: 2;
+    border-top: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+  }
+
+  .v3d-stage-col {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 
   .v3d-stage {
