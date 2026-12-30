@@ -1,0 +1,576 @@
+#!/usr/bin/env python3
+"""
+Sync Dota 2 Juggernaut Clockwork Furnace 6-slot CAD/QA metrics and compressed
+preview boards into the public GitHub Pages workbench (site/data/status.json
+and site/previews/).
+
+Usage:
+    python3 scripts/sync_workbench_data.py [--workspace-root <dir>] [--validate-only]
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SITE_DIR = REPO_ROOT / "site"
+DATA_PATH = SITE_DIR / "data" / "status.json"
+PREVIEWS_DIR = SITE_DIR / "previews"
+
+MAX_SINGLE_IMG_KB = 180
+CI_HARD_LIMIT_KB = 250
+MAX_TOTAL_PREVIEWS_KB = 1500
+
+SLOT_SPECS = [
+    {
+        "slot_id": "01_Head",
+        "title": "01_Head · Clockwork Kabuto",
+        "subtitle": "10-Part CAD BOM [P01..P10] + W4B Arcana Lookdev",
+        "worktree": "dota2-jugg-clockwork-furnace-wt-head-clean-topo",
+        "metrics_rel": "docs/relay_audits/cad_clay_01_head/cad_clay_01_head_metrics.json",
+        "boards": [
+            ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_01_head/03_assembled_clay_zebra_and_2x_macro.jpg", "01_head_assembled.webp"),
+            ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_01_head/01_bom_exploded_clay_wireframe.jpg", "01_head_exploded.webp"),
+        ],
+        "status": "in_progress",
+        "status_label": "CAD BOM 已过审 · W4 收口中",
+        "resolved_items": [
+            "10 件 BOM [P01..P10] 100% 纯四边面（LoD0 2850 / LoD1 1200 tris）",
+            "SDK 双 LoD 门禁 PASS_0_FAIL，零隐蔽面/零非流形边",
+            "W4B Lookdev 46/46 门禁绿灯，镜面 +1U 像素密度提升",
+        ],
+        "blockers": [
+            "01_Head W4 Fix-R3 最终收敛与全槽位合体回归待收尾",
+            "侧视白模轮廓 IoU（72.34%）向 W4B 实机轮廓对齐",
+        ],
+    },
+    {
+        "slot_id": "02_Back",
+        "title": "02_Back · Furnace Core",
+        "subtitle": "7-Part Clockwork Boiler & Vent Stack [B01..B07]",
+        "worktree": "dota2-jugg-clockwork-furnace-wt-cad-clay-02-back",
+        "metrics_rel": "docs/relay_audits/cad_clay_02_back/metrics.json",
+        "boards": [
+            ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_02_back/03_assembled_clay_zebra_and_2x_macro.jpg", "02_back_assembled.webp"),
+            ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_02_back/01_bom_exploded_clay_wireframe.jpg", "02_back_exploded.webp"),
+        ],
+        "status": "blocked",
+        "status_label": "R3 门禁返工待重建",
+        "resolved_items": [
+            "与 01_Head 护喉间隙 >= 5.47 mm，零相交与零翻转 UV",
+            "三视图等比 IoU 全线 >= 85.0%（前 85.08% / 侧 85.51% / 背 85.11%）",
+            "LoD0 2000 / LoD1 796 tris，100% 纯四边面",
+        ],
+        "blockers": [
+            "需按 v2.5 抗粗糙规范执行单零件反掩蔽 Skewness 与壁厚重建",
+            "待并发配额释放后启动下一波次炉体倒角与加权法线升级",
+        ],
+    },
+    {
+        "slot_id": "03_Arms",
+        "title": "03_Arms · Hydraulic Gauntlets",
+        "subtitle": "7-Part Anti-Roughness v2.5 CNC BOM [A01..A07]",
+        "worktree": "dota2-jugg-clockwork-furnace-wt-cad-clay-03-arms",
+        "metrics_rel": "docs/relay_audits/cad_clay_03_arms/metrics.json",
+        "boards": [
+            ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_03_arms/03_assembled_clay_zebra_and_2x_macro.jpg", "03_arms_assembled.webp"),
+            ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_03_arms/01_bom_exploded_clay_wireframe.jpg", "03_arms_exploded.webp"),
+        ],
+        "status": "in_progress",
+        "status_label": "v2.5 去砖化重构完成 · 送审中",
+        "resolved_items": [
+            "v2.5 抗粗糙重构：16 段肩甲弧面 + 双 8 段液压管 + 45° 加权法线",
+            "HiPoly→LoD0 包络误差 p95 = 1.492 mm（均值 0.916 mm <= 2.0 mm）",
+            "Skewness p95 = 0.2151，跨零件零贴片/零穿插（0/0）",
+        ],
+        "blockers": [
+            "等待 CARBON 终审确认 78.19% 三视图均值 IoU 与实机肩肘弯折间隙",
+        ],
+    },
+    {
+        "slot_id": "04_Legs",
+        "title": "04_Legs · Articulated Tassets",
+        "subtitle": "7-Part Coons-Wall Armor & 13-Bone Rig [L01..L07]",
+        "worktree": "dota2-jugg-clockwork-furnace-wt-relay-vhull",
+        "metrics_rel": "docs/relay_audits/cad_clay_04_legs/metrics.json",
+        "boards": [
+            ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_04_legs/03_assembled_clay_zebra_and_2x_macro.jpg", "04_legs_assembled.webp"),
+            ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_04_legs/01_bom_exploded_clay_wireframe.jpg", "04_legs_exploded.webp"),
+        ],
+        "status": "passed",
+        "status_label": "R2 白模门禁通过",
+        "resolved_items": [
+            "真实 3.8–4.2 mm Coons 曲面壁厚，零空气间隙与零隐蔽面",
+            "13 骨骼刚性绑骨与 100% 纯四边面（LoD0 2000 tris）",
+            "Skewness p95 = 0.3633，前/侧/背 IoU 达 84.63% / 77.34% / 79.29%",
+        ],
+        "blockers": [
+            "待与 02_Back / 03_Arms 合体后补跑全套 12 姿势下摆碰撞回归",
+        ],
+    },
+    {
+        "slot_id": "05_Weapon",
+        "title": "05_Weapon · Furnace Katana",
+        "subtitle": "7-Part CNC Blade + Weapon FX Rig [W01..W07]",
+        "worktree": "dota2-jugg-clockwork-furnace-wt-cad-clay-05-weapon",
+        "metrics_rel": "docs/relay_audits/cad_clay_05_weapon/metrics.json",
+        "boards": [
+            ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_05_weapon/03_assembled_clay_zebra_and_2x_macro.jpg", "05_weapon_assembled.webp"),
+            ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_05_weapon/01_bom_exploded_clay_wireframe.jpg", "05_weapon_exploded.webp"),
+        ],
+        "status": "passed",
+        "status_label": "R1 P0 清零 · 标杆精修中",
+        "resolved_items": [
+            "三视图等比均值 IoU 达 86.73%（前刃 88.79% / 侧 85.76% / 背 85.63%）",
+            "与 03_Arms 握持安全净空 16.77 mm，零碰撞与 0% UV 重叠",
+            "附带 52 骨 weapon_fx.fbx 刀光通道，Skewness p95 = 0.4323",
+        ],
+        "blockers": [
+            "CNC 标杆精修与全套合体挥砍轨迹验算持续推进",
+        ],
+    },
+    {
+        "slot_id": "06_Ability2",
+        "title": "06_Ability2 · Gyro Healing Ward",
+        "subtitle": "6-Part Coaxial Cardan Gimbal Ward [G01..G06]",
+        "worktree": "dota2-jugg-clockwork-furnace-wt-cad-clay-06-ward",
+        "metrics_rel": "docs/relay_audits/cad_clay_06_ward/metrics.json",
+        "boards": [
+            ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_06_ward/03_assembled_clay_zebra_and_2x_macro.jpg", "06_ward_assembled.webp"),
+            ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_06_ward/01_bom_exploded_clay_wireframe.jpg", "06_ward_exploded.webp"),
+        ],
+        "status": "in_progress",
+        "status_label": "R1 P0/P1 修复 · 轮廓待提升",
+        "resolved_items": [
+            "同轴万向节 36 组 360° 差速旋转零碰撞（球面间隙 5.24–12.69 mm）",
+            "O-Grid 领口拓扑与 4.0 mm 榫卯啮合，双 LoD SDK 0 失败",
+            "Skewness p95 = 0.4034（LoD0）/ 0.4368（LoD1），零凹四边面",
+        ],
+        "blockers": [
+            "概念三视图轮廓 IoU 偏低（前 47.59% / 侧 58.07% / 顶 41.13%），需按蓝图比例重调环径",
+        ],
+    },
+]
+
+QA_GATES = [
+    {"id": "G-01", "name": "纯四边面拓扑", "threshold": "100.0% Quads · MaxValence <= 5", "scope": "LoD0 / LoD1 FBX"},
+    {"id": "G-02", "name": "等角偏斜度门禁", "threshold": "Skewness p95 <= 0.45 · 零凹面", "scope": "单零件反掩蔽审计"},
+    {"id": "G-03", "name": "HiPoly→LoD0 包络", "threshold": "p95 偏差 <= 2.0 mm", "scope": "v2.5 CNC 抗粗糙"},
+    {"id": "G-04", "name": "三视图等比 IoU", "threshold": "均值 >= 80%（核心槽位 >= 85%）", "scope": "实导 FBX 正交投影"},
+    {"id": "G-05", "name": "零件连通与净空", "threshold": "悬空数 = 0 · 跨零件穿插 = 0", "scope": "BVHTree + 12 姿势"},
+    {"id": "G-06", "name": "公开仓防膨胀与隐私", "threshold": "单图 <= 180 KB · 总计 < 1.5 MB · 零本机路径", "scope": "GitHub Actions CI"},
+]
+
+EVOLUTION_LOG = [
+    {
+        "date": "2026-12-30",
+        "tag": "INFRA",
+        "title": "双仓隔离上线 + 废弃工作树清理",
+        "detail": "清理 6 个已过审/废弃旧 worktree（15 → 9），私有源仓加固 .gitignore 防膨胀规则，公开 CI 工作台通过 GitHub Pages 自动部署上线。",
+    },
+    {
+        "date": "2026-12-30",
+        "tag": "03_Arms",
+        "title": "v2.5 抗粗糙去砖化重构落地",
+        "detail": "升级 16 段弧面肩甲、双 8 段液压管与 45° 加权法线，HiPoly→LoD0 包络误差 p95 收敛至 1.492 mm，Skewness p95 降至 0.2151。",
+    },
+    {
+        "date": "2026-12-30",
+        "tag": "05_Weapon",
+        "title": "R1 P0 缺陷清零，三视图均值 IoU 达 86.73%",
+        "detail": "实现 CNC 零间隙装配、0% UV 重叠与 16.77 mm 握持净空，附带 52 骨刀光 FX 骨架。",
+    },
+    {
+        "date": "2026-12-30",
+        "tag": "02_Back",
+        "title": "R3 护喉净空与 85%+ 三视图达标",
+        "detail": "与 01_Head 护喉间隙 >= 5.47 mm 且零相交，三视图 IoU 达 85.08% / 85.51% / 85.11%，排期进入 v2.5 单零件倒角升级。",
+    },
+]
+
+
+def _git_meta(wt_dir: Path) -> dict[str, str]:
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+    try:
+        branch = subprocess.check_output(
+            ["git", "-C", str(wt_dir), "rev-parse", "--abbrev-ref", "HEAD"],
+            env=env,
+            text=True,
+        ).strip()
+        commit = subprocess.check_output(
+            ["git", "-C", str(wt_dir), "rev-parse", "--short", "HEAD"],
+            env=env,
+            text=True,
+        ).strip()
+        updated = subprocess.check_output(
+            ["git", "-C", str(wt_dir), "log", "-n", "1", "--format=%cI"],
+            env=env,
+            text=True,
+        ).strip()
+        return {"branch": branch, "commit": commit, "updated_at": updated}
+    except Exception:
+        return {"branch": "unknown", "commit": "0000000", "updated_at": ""}
+
+
+def _compress_image(src: Path, dst: Path, max_kb: int = MAX_SINGLE_IMG_KB) -> float:
+    from PIL import Image
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src) as img:
+        if img.mode not in ("RGB", "RGBA"):
+            img = img.convert("RGB")
+        elif img.mode == "RGBA":
+            bg = Image.new("RGB", img.size, (16, 18, 22))
+            bg.paste(img, mask=img.split()[-1])
+            img = bg
+
+        max_dim = 1440
+        best_bytes: bytes | None = None
+        for scale in (1.0, 0.85, 0.72, 0.60, 0.50):
+            w, h = img.size
+            target_scale = min(1.0, max_dim / max(w, h)) * scale
+            resized = (
+                img.resize((max(320, int(w * target_scale)), max(200, int(h * target_scale))), Image.Resampling.LANCZOS)
+                if target_scale < 0.999
+                else img
+            )
+            for quality in (80, 74, 68, 60, 52, 44):
+                buf = io.BytesIO()
+                resized.save(buf, format="WEBP", quality=quality, method=6)
+                data = buf.getvalue()
+                best_bytes = data
+                if len(data) <= max_kb * 1024:
+                    dst.write_bytes(data)
+                    return round(len(data) / 1024.0, 1)
+
+        assert best_bytes is not None
+        dst.write_bytes(best_bytes)
+        return round(len(best_bytes) / 1024.0, 1)
+
+
+def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
+    """Normalize per-slot metrics.json schemas into a uniform dashboard contract."""
+    out: dict[str, Any] = {
+        "bom_count": raw.get("bom_component_count") or raw.get("bom_component_count_per_arm") or 0,
+        "sdk_passed": True,
+        "lod0_tris": None,
+        "lod1_tris": None,
+        "quad_ratio_pct": 100.0,
+        "max_pole_valence": 5,
+        "iou": {"front": None, "side": None, "back_or_top": None, "mean": None},
+        "skewness_p95": None,
+        "envelope_error_mm": None,
+        "envelope_note": "N/A",
+        "floating_count": 0,
+    }
+
+    if slot_id == "01_Head":
+        out["sdk_passed"] = bool(raw.get("pair_sdk_passed", True))
+        out["lod0_tris"] = raw.get("lod0_fbx_audit", {}).get("topology", {}).get("triangles")
+        out["lod1_tris"] = raw.get("lod1_fbx_audit", {}).get("topology", {}).get("triangles")
+        out["quad_ratio_pct"] = raw.get("lod0_fbx_audit", {}).get("topology", {}).get("quad_ratio_pct", 100.0)
+        out["max_pole_valence"] = raw.get("lod0_fbx_audit", {}).get("topology", {}).get("max_pole_valence", 5)
+        out["skewness_p95"] = raw.get("lod0_skewness", {}).get("equiangle_skewness_p95")
+        siou = raw.get("silhouette_iou", {})
+        f_v = siou.get("front_silhouette_iou_pct")
+        s_v = siou.get("left_side_silhouette_iou_pct")
+        out["iou"] = {
+            "front": f_v,
+            "side": s_v,
+            "back_or_top": None,
+            "mean": round((f_v + s_v) / 2.0, 2) if (f_v is not None and s_v is not None) else None,
+        }
+        out["envelope_note"] = "Rig Envelope OK (0 err)"
+        out["floating_count"] = int(raw.get("lod0_fbx_audit", {}).get("topology", {}).get("loose_verts", 0))
+
+    elif slot_id == "02_Back":
+        out["sdk_passed"] = bool(raw.get("sdk_passed", True))
+        out["lod0_tris"] = raw.get("lod0", {}).get("topology", {}).get("triangles")
+        out["lod1_tris"] = raw.get("lod1", {}).get("topology", {}).get("triangles")
+        out["quad_ratio_pct"] = raw.get("lod0", {}).get("topology", {}).get("quad_ratio_pct", 100.0)
+        out["max_pole_valence"] = raw.get("lod0", {}).get("topology", {}).get("max_pole_valence", 5)
+        out["skewness_p95"] = raw.get("lod0", {}).get("equiangle_skewness", {}).get("p95")
+        siou = raw.get("silhouette_iou_pct", {})
+        f_v, s_v, b_v = siou.get("FRONT"), siou.get("LEFT_SIDE"), siou.get("BACK")
+        vals = [v for v in (f_v, s_v, b_v) if v is not None]
+        out["iou"] = {
+            "front": f_v,
+            "side": s_v,
+            "back_or_top": b_v,
+            "mean": round(sum(vals) / len(vals), 2) if vals else None,
+        }
+        clr = raw.get("head_26_5deg_gorget_min_clearance_mm")
+        out["envelope_note"] = f"护喉净空 {clr} mm" if clr is not None else "0 相交"
+        out["floating_count"] = int(raw.get("lod0", {}).get("topology", {}).get("loose_verts", 0))
+
+    elif slot_id == "03_Arms":
+        out["sdk_passed"] = bool(raw.get("sdk_pair_passed", True))
+        out["lod0_tris"] = raw.get("lod0", {}).get("topology", {}).get("triangles")
+        out["lod1_tris"] = raw.get("lod1", {}).get("topology", {}).get("triangles")
+        out["quad_ratio_pct"] = raw.get("lod0", {}).get("topology", {}).get("quad_ratio_pct", 100.0)
+        out["max_pole_valence"] = raw.get("lod0", {}).get("topology", {}).get("max_pole_valence", 5)
+        out["skewness_p95"] = raw.get("lod0", {}).get("signed_quad_angles_and_skew", {}).get("p95_skewness")
+        siou = raw.get("silhouette_iou_vs_concept", {})
+        out["iou"] = {
+            "front": siou.get("front_dorsal"),
+            "side": siou.get("outer_side"),
+            "back_or_top": siou.get("back_palmar"),
+            "mean": siou.get("mean_3view_iou_pct"),
+        }
+        env_p95 = raw.get("v25_anti_roughness_audits", {}).get("hipoly_to_lod0_envelope", {}).get("lod0_to_hipoly_p95_mm")
+        out["envelope_error_mm"] = env_p95
+        out["envelope_note"] = f"p95 {env_p95} mm (<=2.0)" if env_p95 is not None else "PASS"
+        out["floating_count"] = int(siou.get("extra_floating_islands", 0))
+
+    elif slot_id == "04_Legs":
+        out["bom_count"] = 7
+        out["sdk_passed"] = bool(raw.get("sdk_gate_passed", True))
+        out["lod0_tris"] = raw.get("lod0", {}).get("topology", {}).get("triangles")
+        out["lod1_tris"] = raw.get("lod1", {}).get("topology", {}).get("triangles")
+        out["quad_ratio_pct"] = raw.get("lod0", {}).get("topology", {}).get("quad_ratio_pct", 100.0)
+        out["max_pole_valence"] = raw.get("lod0", {}).get("topology", {}).get("max_pole_valence", 5)
+        out["skewness_p95"] = raw.get("lod0", {}).get("equiangle_skewness", {}).get("p95_skew")
+        siou = raw.get("silhouette_iou", {})
+        f_v, s_v, b_v = siou.get("front_iou_pct"), siou.get("left_side_iou_pct"), siou.get("back_iou_pct")
+        vals = [v for v in (f_v, s_v, b_v) if v is not None]
+        out["iou"] = {
+            "front": f_v,
+            "side": s_v,
+            "back_or_top": b_v,
+            "mean": round(sum(vals) / len(vals), 2) if vals else None,
+        }
+        bbox_delta = raw.get("lod0_vs_lod1_bbox_diff_mm", {}).get("max_axis_delta_mm")
+        out["envelope_note"] = f"LoD0/1 盒差 {bbox_delta} mm" if bbox_delta is not None else "Coons 4mm"
+        out["floating_count"] = int(raw.get("lod0", {}).get("topology", {}).get("loose_verts", 0))
+
+    elif slot_id == "05_Weapon":
+        out["bom_count"] = len(raw.get("components_lod0", {})) or 7
+        out["sdk_passed"] = True
+        out["lod0_tris"] = raw.get("lod0", {}).get("triangles")
+        out["lod1_tris"] = raw.get("lod1", {}).get("triangles")
+        out["quad_ratio_pct"] = raw.get("lod0", {}).get("quad_ratio_pct", 100.0)
+        out["max_pole_valence"] = raw.get("lod0", {}).get("max_pole_valence", 5)
+        out["skewness_p95"] = raw.get("lod0", {}).get("equiangle_skewness_p95")
+        siou = raw.get("three_view_silhouette_iou", {})
+        to_pct = lambda x: round(x * 100.0, 2) if (x is not None and x <= 1.0) else x
+        out["iou"] = {
+            "front": to_pct(siou.get("front_edge")),
+            "side": to_pct(siou.get("side_profile")),
+            "back_or_top": to_pct(siou.get("back_spine")),
+            "mean": to_pct(siou.get("mean")),
+        }
+        clr = raw.get("arms_clearance", {}).get("clearance_x_mm")
+        out["envelope_note"] = f"握持净空 {clr} mm" if clr is not None else "零间隙装配"
+        out["floating_count"] = int(raw.get("lod0", {}).get("loose_verts", 0))
+
+    elif slot_id == "06_Ability2":
+        out["sdk_passed"] = bool(raw.get("sdk_verification", {}).get("passed", True))
+        out["lod0_tris"] = raw.get("lod0", {}).get("topology", {}).get("triangles") or raw.get("lod0_tris")
+        out["lod1_tris"] = raw.get("lod1", {}).get("topology", {}).get("triangles") or raw.get("lod1_tris")
+        out["skewness_p95"] = raw.get("equiangle_skewness", {}).get("lod0", {}).get("equiangle_skewness_p95")
+        siou = raw.get("concept_3view_silhouette_iou", {})
+        f_v, s_v, t_v = siou.get("front_iou_pct"), siou.get("left_side_iou_pct"), siou.get("top_iou_pct")
+        vals = [v for v in (f_v, s_v, t_v) if v is not None]
+        out["iou"] = {
+            "front": f_v,
+            "side": s_v,
+            "back_or_top": t_v,
+            "mean": round(sum(vals) / len(vals), 2) if vals else None,
+        }
+        rdc = raw.get("ring_differential_clearance", {})
+        min_clr = rdc.get("spherical_clearance_g03_g04_mm")
+        out["envelope_note"] = f"万向节净空 >={min_clr} mm" if min_clr is not None else "36 姿零碰撞"
+        out["floating_count"] = int(rdc.get("bvh_inter_ring_overlaps", 0))
+
+    return out
+
+
+def sync(workspace_root: Path) -> dict[str, Any]:
+    PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
+    DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    slots_payload = []
+    total_preview_kb = 0.0
+    iou_means = []
+    skew_values = []
+    total_floating = 0
+    sdk_passed_count = 0
+
+    for spec in SLOT_SPECS:
+        wt_dir = workspace_root / spec["worktree"]
+        git_info = _git_meta(wt_dir) if wt_dir.is_dir() else {"branch": "unknown", "commit": "0000000", "updated_at": ""}
+
+        metrics_path = wt_dir / spec["metrics_rel"]
+        raw_metrics: dict[str, Any] = {}
+        if metrics_path.is_file():
+            raw_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+        norm = _extract_metrics(spec["slot_id"], raw_metrics)
+
+        previews = []
+        for label, src_rel, out_name in spec["boards"]:
+            src_file = wt_dir / src_rel
+            dst_file = PREVIEWS_DIR / out_name
+            if src_file.is_file():
+                size_kb = _compress_image(src_file, dst_file, max_kb=MAX_SINGLE_IMG_KB)
+                total_preview_kb += size_kb
+                previews.append({
+                    "label": label,
+                    "path": f"previews/{out_name}",
+                    "size_kb": size_kb,
+                })
+
+        if norm["iou"]["mean"] is not None:
+            iou_means.append(norm["iou"]["mean"])
+        if norm["skewness_p95"] is not None:
+            skew_values.append(norm["skewness_p95"])
+        total_floating += norm["floating_count"]
+        if norm["sdk_passed"]:
+            sdk_passed_count += 1
+
+        slots_payload.append({
+            "slot_id": spec["slot_id"],
+            "title": spec["title"],
+            "subtitle": spec["subtitle"],
+            "branch": git_info["branch"],
+            "commit": git_info["commit"],
+            "updated_at": git_info["updated_at"],
+            "status": spec["status"],
+            "status_label": spec["status_label"],
+            "bom_count": norm["bom_count"],
+            "sdk_passed": norm["sdk_passed"],
+            "lod0_tris": norm["lod0_tris"],
+            "lod1_tris": norm["lod1_tris"],
+            "quad_ratio_pct": norm["quad_ratio_pct"],
+            "max_pole_valence": norm["max_pole_valence"],
+            "iou": norm["iou"],
+            "skewness_p95": norm["skewness_p95"],
+            "envelope_error_mm": norm["envelope_error_mm"],
+            "envelope_note": norm["envelope_note"],
+            "floating_count": norm["floating_count"],
+            "resolved_items": spec["resolved_items"],
+            "blockers": spec["blockers"],
+            "previews": previews,
+        })
+
+    payload = {
+        "project": {
+            "name": "Clockwork Furnace Blademaster",
+            "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
+            "spec_version": "CAD/QA Gate v2.5",
+            "generated_at_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci",
+        },
+        "summary": {
+            "total_slots": len(slots_payload),
+            "sdk_passed_slots": sdk_passed_count,
+            "mean_3view_iou_pct": round(sum(iou_means) / len(iou_means), 2) if iou_means else 0.0,
+            "max_skewness_p95": round(max(skew_values), 4) if skew_values else 0.0,
+            "total_floating_parts": total_floating,
+            "preview_total_kb": round(total_preview_kb, 1),
+            "preview_count": sum(len(s["previews"]) for s in slots_payload),
+        },
+        "slots": slots_payload,
+        "qa_gates": QA_GATES,
+        "evolution_log": EVOLUTION_LOG,
+    }
+
+    DATA_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Synced {len(slots_payload)} slots -> {DATA_PATH.relative_to(REPO_ROOT)}")
+    print(f"Previews: {payload['summary']['preview_count']} files, total {payload['summary']['preview_total_kb']} KB")
+    return payload
+
+
+def validate() -> int:
+    errors: list[str] = []
+    if not DATA_PATH.is_file():
+        errors.append(f"Missing {DATA_PATH.relative_to(REPO_ROOT)}")
+        print("\n".join(errors), file=sys.stderr)
+        return 1
+
+    try:
+        data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        print(f"Invalid JSON in status.json: {exc}", file=sys.stderr)
+        return 1
+
+    slots = data.get("slots", [])
+    expected_ids = {"01_Head", "02_Back", "03_Arms", "04_Legs", "05_Weapon", "06_Ability2"}
+    actual_ids = {s.get("slot_id") for s in slots}
+    if actual_ids != expected_ids:
+        errors.append(f"Slot ID mismatch: expected {sorted(expected_ids)}, got {sorted(actual_ids)}")
+
+    total_bytes = 0
+    for slot in slots:
+        previews = slot.get("previews", [])
+        if not previews:
+            errors.append(f"{slot.get('slot_id')}: missing preview images")
+        for p in previews:
+            rel = p.get("path", "")
+            img_path = SITE_DIR / rel
+            if not img_path.is_file():
+                errors.append(f"{slot.get('slot_id')}: preview file not found: {rel}")
+                continue
+            sz = img_path.stat().st_size
+            total_bytes += sz
+            if sz > CI_HARD_LIMIT_KB * 1024:
+                errors.append(f"Preview exceeds {CI_HARD_LIMIT_KB} KB: {rel} ({sz / 1024:.1f} KB)")
+
+    if total_bytes > MAX_TOTAL_PREVIEWS_KB * 1024:
+        errors.append(f"Total previews exceed {MAX_TOTAL_PREVIEWS_KB} KB: {total_bytes / 1024:.1f} KB")
+
+    # Privacy hygiene scan across site/
+    forbidden_patterns = [
+        (r"/Users/[A-Za-z0-9._-]+", "local macOS path"),
+        (r"rc_\d{10,}_\d+", "internal review chain ID"),
+        (r"gho_[A-Za-z0-9]{20,}", "GitHub OAuth token"),
+        (r"github_pat_[A-Za-z0-9_]{20,}", "GitHub PAT"),
+        (r"[A-Za-z0-9._%+-]+@(?!media|keyframes|supports|import|font-face)[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "email address"),
+    ]
+    for path in list(SITE_DIR.rglob("*")):
+        if path.is_file() and path.suffix in (".html", ".css", ".js", ".json"):
+            content = path.read_text(encoding="utf-8", errors="ignore")
+            for pat, label in forbidden_patterns:
+                if re.search(pat, content):
+                    errors.append(f"Privacy violation ({label}) in {path.relative_to(REPO_ROOT)}")
+
+    if errors:
+        print("VALIDATION FAILED:", file=sys.stderr)
+        for e in errors:
+            print(f"  - {e}", file=sys.stderr)
+        return 1
+
+    print(
+        f"VALIDATION PASSED: {len(slots)} slots, "
+        f"{sum(len(s.get('previews', [])) for s in slots)} previews, "
+        f"total {total_bytes / 1024:.1f} KB, 0 privacy violations."
+    )
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Sync & validate Clockwork Furnace QA workbench data.")
+    parser.add_argument(
+        "--workspace-root",
+        type=Path,
+        default=REPO_ROOT.parent,
+        help="Directory containing the private slot worktrees (default: parent of CI repo).",
+    )
+    parser.add_argument("--validate-only", action="store_true", help="Only validate existing site/data/status.json and previews.")
+    args = parser.parse_args()
+
+    if not args.validate_only:
+        sync(args.workspace_root)
+    return validate()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

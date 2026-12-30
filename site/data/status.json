@@ -1,0 +1,362 @@
+{
+  "project": {
+    "name": "Clockwork Furnace Blademaster",
+    "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
+    "spec_version": "CAD/QA Gate v2.5",
+    "generated_at_utc": "2026-12-30T08:18:20Z",
+    "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
+  },
+  "summary": {
+    "total_slots": 6,
+    "sdk_passed_slots": 6,
+    "mean_3view_iou_pct": 76.18,
+    "max_skewness_p95": 0.4474,
+    "total_floating_parts": 0,
+    "preview_total_kb": 1092.9,
+    "preview_count": 12
+  },
+  "slots": [
+    {
+      "slot_id": "01_Head",
+      "title": "01_Head · Clockwork Kabuto",
+      "subtitle": "10-Part CAD BOM [P01..P10] + W4B Arcana Lookdev",
+      "branch": "feat/cad-clay-sdk-and-01-head-bom",
+      "commit": "f59b3c7",
+      "updated_at": "2026-12-30T15:43:54+08:00",
+      "status": "in_progress",
+      "status_label": "CAD BOM 已过审 · W4 收口中",
+      "bom_count": 10,
+      "sdk_passed": true,
+      "lod0_tris": 2850,
+      "lod1_tris": 1200,
+      "quad_ratio_pct": 100.0,
+      "max_pole_valence": 5,
+      "iou": {
+        "front": 82.83,
+        "side": 72.34,
+        "back_or_top": null,
+        "mean": 77.59
+      },
+      "skewness_p95": 0.4221,
+      "envelope_error_mm": null,
+      "envelope_note": "Rig Envelope OK (0 err)",
+      "floating_count": 0,
+      "resolved_items": [
+        "10 件 BOM [P01..P10] 100% 纯四边面（LoD0 2850 / LoD1 1200 tris）",
+        "SDK 双 LoD 门禁 PASS_0_FAIL，零隐蔽面/零非流形边",
+        "W4B Lookdev 46/46 门禁绿灯，镜面 +1U 像素密度提升"
+      ],
+      "blockers": [
+        "01_Head W4 Fix-R3 最终收敛与全槽位合体回归待收尾",
+        "侧视白模轮廓 IoU（72.34%）向 W4B 实机轮廓对齐"
+      ],
+      "previews": [
+        {
+          "label": "Assembly & 2x Macro",
+          "path": "previews/01_head_assembled.webp",
+          "size_kb": 143.7
+        },
+        {
+          "label": "BOM Exploded Wireframe",
+          "path": "previews/01_head_exploded.webp",
+          "size_kb": 81.9
+        }
+      ]
+    },
+    {
+      "slot_id": "02_Back",
+      "title": "02_Back · Furnace Core",
+      "subtitle": "7-Part Clockwork Boiler & Vent Stack [B01..B07]",
+      "branch": "feat/cad-clay-02-back-bom",
+      "commit": "0535228",
+      "updated_at": "2026-12-30T15:52:16+08:00",
+      "status": "blocked",
+      "status_label": "R3 门禁返工待重建",
+      "bom_count": 7,
+      "sdk_passed": true,
+      "lod0_tris": 2000,
+      "lod1_tris": 796,
+      "quad_ratio_pct": 100.0,
+      "max_pole_valence": 5,
+      "iou": {
+        "front": 85.08,
+        "side": 85.51,
+        "back_or_top": 85.11,
+        "mean": 85.23
+      },
+      "skewness_p95": 0.4474,
+      "envelope_error_mm": null,
+      "envelope_note": "护喉净空 5.47 mm",
+      "floating_count": 0,
+      "resolved_items": [
+        "与 01_Head 护喉间隙 >= 5.47 mm，零相交与零翻转 UV",
+        "三视图等比 IoU 全线 >= 85.0%（前 85.08% / 侧 85.51% / 背 85.11%）",
+        "LoD0 2000 / LoD1 796 tris，100% 纯四边面"
+      ],
+      "blockers": [
+        "需按 v2.5 抗粗糙规范执行单零件反掩蔽 Skewness 与壁厚重建",
+        "待并发配额释放后启动下一波次炉体倒角与加权法线升级"
+      ],
+      "previews": [
+        {
+          "label": "Assembly & 2x Macro",
+          "path": "previews/02_back_assembled.webp",
+          "size_kb": 163.2
+        },
+        {
+          "label": "BOM Exploded Wireframe",
+          "path": "previews/02_back_exploded.webp",
+          "size_kb": 97.4
+        }
+      ]
+    },
+    {
+      "slot_id": "03_Arms",
+      "title": "03_Arms · Hydraulic Gauntlets",
+      "subtitle": "7-Part Anti-Roughness v2.5 CNC BOM [A01..A07]",
+      "branch": "feat/cad-clay-03-arms-bom",
+      "commit": "65323e8",
+      "updated_at": "2026-12-30T16:14:32+08:00",
+      "status": "in_progress",
+      "status_label": "v2.5 去砖化重构完成 · 送审中",
+      "bom_count": 7,
+      "sdk_passed": true,
+      "lod0_tris": 1488,
+      "lod1_tris": 600,
+      "quad_ratio_pct": 100.0,
+      "max_pole_valence": 5,
+      "iou": {
+        "front": 79.32,
+        "side": 75.03,
+        "back_or_top": 80.23,
+        "mean": 78.19
+      },
+      "skewness_p95": 0.2151,
+      "envelope_error_mm": 1.492,
+      "envelope_note": "p95 1.492 mm (<=2.0)",
+      "floating_count": 0,
+      "resolved_items": [
+        "v2.5 抗粗糙重构：16 段肩甲弧面 + 双 8 段液压管 + 45° 加权法线",
+        "HiPoly→LoD0 包络误差 p95 = 1.492 mm（均值 0.916 mm <= 2.0 mm）",
+        "Skewness p95 = 0.2151，跨零件零贴片/零穿插（0/0）"
+      ],
+      "blockers": [
+        "等待 CARBON 终审确认 78.19% 三视图均值 IoU 与实机肩肘弯折间隙"
+      ],
+      "previews": [
+        {
+          "label": "Assembly & 2x Macro",
+          "path": "previews/03_arms_assembled.webp",
+          "size_kb": 82.8
+        },
+        {
+          "label": "BOM Exploded Wireframe",
+          "path": "previews/03_arms_exploded.webp",
+          "size_kb": 63.0
+        }
+      ]
+    },
+    {
+      "slot_id": "04_Legs",
+      "title": "04_Legs · Articulated Tassets",
+      "subtitle": "7-Part Coons-Wall Armor & 13-Bone Rig [L01..L07]",
+      "branch": "feat/cad-clay-04-legs-bom",
+      "commit": "1ec106a",
+      "updated_at": "2026-12-30T12:32:19+08:00",
+      "status": "passed",
+      "status_label": "R2 白模门禁通过",
+      "bom_count": 7,
+      "sdk_passed": true,
+      "lod0_tris": 2000,
+      "lod1_tris": 800,
+      "quad_ratio_pct": 100.0,
+      "max_pole_valence": 5,
+      "iou": {
+        "front": 84.63,
+        "side": 77.34,
+        "back_or_top": 79.29,
+        "mean": 80.42
+      },
+      "skewness_p95": 0.3633,
+      "envelope_error_mm": null,
+      "envelope_note": "LoD0/1 盒差 5.49 mm",
+      "floating_count": 0,
+      "resolved_items": [
+        "真实 3.8–4.2 mm Coons 曲面壁厚，零空气间隙与零隐蔽面",
+        "13 骨骼刚性绑骨与 100% 纯四边面（LoD0 2000 tris）",
+        "Skewness p95 = 0.3633，前/侧/背 IoU 达 84.63% / 77.34% / 79.29%"
+      ],
+      "blockers": [
+        "待与 02_Back / 03_Arms 合体后补跑全套 12 姿势下摆碰撞回归"
+      ],
+      "previews": [
+        {
+          "label": "Assembly & 2x Macro",
+          "path": "previews/04_legs_assembled.webp",
+          "size_kb": 78.3
+        },
+        {
+          "label": "BOM Exploded Wireframe",
+          "path": "previews/04_legs_exploded.webp",
+          "size_kb": 59.7
+        }
+      ]
+    },
+    {
+      "slot_id": "05_Weapon",
+      "title": "05_Weapon · Furnace Katana",
+      "subtitle": "7-Part CNC Blade + Weapon FX Rig [W01..W07]",
+      "branch": "feat/cad-clay-05-weapon-bom",
+      "commit": "709cfeb",
+      "updated_at": "2026-12-30T15:26:32+08:00",
+      "status": "passed",
+      "status_label": "R1 P0 清零 · 标杆精修中",
+      "bom_count": 7,
+      "sdk_passed": true,
+      "lod0_tris": 2492,
+      "lod1_tris": 1000,
+      "quad_ratio_pct": 100.0,
+      "max_pole_valence": 5,
+      "iou": {
+        "front": 88.79,
+        "side": 85.76,
+        "back_or_top": 85.63,
+        "mean": 86.73
+      },
+      "skewness_p95": 0.4323,
+      "envelope_error_mm": null,
+      "envelope_note": "握持净空 16.77 mm",
+      "floating_count": 0,
+      "resolved_items": [
+        "三视图等比均值 IoU 达 86.73%（前刃 88.79% / 侧 85.76% / 背 85.63%）",
+        "与 03_Arms 握持安全净空 16.77 mm，零碰撞与 0% UV 重叠",
+        "附带 52 骨 weapon_fx.fbx 刀光通道，Skewness p95 = 0.4323"
+      ],
+      "blockers": [
+        "CNC 标杆精修与全套合体挥砍轨迹验算持续推进"
+      ],
+      "previews": [
+        {
+          "label": "Assembly & 2x Macro",
+          "path": "previews/05_weapon_assembled.webp",
+          "size_kb": 73.8
+        },
+        {
+          "label": "BOM Exploded Wireframe",
+          "path": "previews/05_weapon_exploded.webp",
+          "size_kb": 72.8
+        }
+      ]
+    },
+    {
+      "slot_id": "06_Ability2",
+      "title": "06_Ability2 · Gyro Healing Ward",
+      "subtitle": "6-Part Coaxial Cardan Gimbal Ward [G01..G06]",
+      "branch": "feat/cad-clay-06-ward-bom",
+      "commit": "d7492d3",
+      "updated_at": "2026-12-30T15:13:33+08:00",
+      "status": "in_progress",
+      "status_label": "R1 P0/P1 修复 · 轮廓待提升",
+      "bom_count": 6,
+      "sdk_passed": true,
+      "lod0_tris": null,
+      "lod1_tris": null,
+      "quad_ratio_pct": 100.0,
+      "max_pole_valence": 5,
+      "iou": {
+        "front": 47.59,
+        "side": 58.07,
+        "back_or_top": 41.13,
+        "mean": 48.93
+      },
+      "skewness_p95": 0.4034,
+      "envelope_error_mm": null,
+      "envelope_note": "万向节净空 >=5.24 mm",
+      "floating_count": 0,
+      "resolved_items": [
+        "同轴万向节 36 组 360° 差速旋转零碰撞（球面间隙 5.24–12.69 mm）",
+        "O-Grid 领口拓扑与 4.0 mm 榫卯啮合，双 LoD SDK 0 失败",
+        "Skewness p95 = 0.4034（LoD0）/ 0.4368（LoD1），零凹四边面"
+      ],
+      "blockers": [
+        "概念三视图轮廓 IoU 偏低（前 47.59% / 侧 58.07% / 顶 41.13%），需按蓝图比例重调环径"
+      ],
+      "previews": [
+        {
+          "label": "Assembly & 2x Macro",
+          "path": "previews/06_ward_assembled.webp",
+          "size_kb": 113.8
+        },
+        {
+          "label": "BOM Exploded Wireframe",
+          "path": "previews/06_ward_exploded.webp",
+          "size_kb": 62.5
+        }
+      ]
+    }
+  ],
+  "qa_gates": [
+    {
+      "id": "G-01",
+      "name": "纯四边面拓扑",
+      "threshold": "100.0% Quads · MaxValence <= 5",
+      "scope": "LoD0 / LoD1 FBX"
+    },
+    {
+      "id": "G-02",
+      "name": "等角偏斜度门禁",
+      "threshold": "Skewness p95 <= 0.45 · 零凹面",
+      "scope": "单零件反掩蔽审计"
+    },
+    {
+      "id": "G-03",
+      "name": "HiPoly→LoD0 包络",
+      "threshold": "p95 偏差 <= 2.0 mm",
+      "scope": "v2.5 CNC 抗粗糙"
+    },
+    {
+      "id": "G-04",
+      "name": "三视图等比 IoU",
+      "threshold": "均值 >= 80%（核心槽位 >= 85%）",
+      "scope": "实导 FBX 正交投影"
+    },
+    {
+      "id": "G-05",
+      "name": "零件连通与净空",
+      "threshold": "悬空数 = 0 · 跨零件穿插 = 0",
+      "scope": "BVHTree + 12 姿势"
+    },
+    {
+      "id": "G-06",
+      "name": "公开仓防膨胀与隐私",
+      "threshold": "单图 <= 180 KB · 总计 < 1.5 MB · 零本机路径",
+      "scope": "GitHub Actions CI"
+    }
+  ],
+  "evolution_log": [
+    {
+      "date": "2026-12-30",
+      "tag": "INFRA",
+      "title": "双仓隔离上线 + 废弃工作树清理",
+      "detail": "清理 6 个已过审/废弃旧 worktree（15 → 9），私有源仓加固 .gitignore 防膨胀规则，公开 CI 工作台通过 GitHub Pages 自动部署上线。"
+    },
+    {
+      "date": "2026-12-30",
+      "tag": "03_Arms",
+      "title": "v2.5 抗粗糙去砖化重构落地",
+      "detail": "升级 16 段弧面肩甲、双 8 段液压管与 45° 加权法线，HiPoly→LoD0 包络误差 p95 收敛至 1.492 mm，Skewness p95 降至 0.2151。"
+    },
+    {
+      "date": "2026-12-30",
+      "tag": "05_Weapon",
+      "title": "R1 P0 缺陷清零，三视图均值 IoU 达 86.73%",
+      "detail": "实现 CNC 零间隙装配、0% UV 重叠与 16.77 mm 握持净空，附带 52 骨刀光 FX 骨架。"
+    },
+    {
+      "date": "2026-12-30",
+      "tag": "02_Back",
+      "title": "R3 护喉净空与 85%+ 三视图达标",
+      "detail": "与 01_Head 护喉间隙 >= 5.47 mm 且零相交，三视图 IoU 达 85.08% / 85.51% / 85.11%，排期进入 v2.5 单零件倒角升级。"
+    }
+  ]
+}

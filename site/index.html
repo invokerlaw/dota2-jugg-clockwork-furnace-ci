@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clockwork Furnace · 6-Slot CAD/QA Acceptance Workbench</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="furnace-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">CF</div>
+        <div>
+          <p class="eyebrow" id="project-hero">DOTA 2 WORKSHOP · JUGGERNAUT 6-SLOT SET</p>
+          <h1 id="project-name">Clockwork Furnace Blademaster</h1>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span class="pill pill-gold" id="spec-version">CAD/QA Gate v2.5</span>
+        <span class="pill pill-muted" id="generated-at">同步时间加载中...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Dashboard -->
+    <section class="section" aria-label="总览 KPI 看板">
+      <div class="section-head">
+        <h2>总览 KPI 看板</h2>
+        <span class="section-sub">实导 Binary FBX 拓扑 · 正交三视图 IoU · 抗粗糙包络门禁</span>
+      </div>
+      <div class="kpi-grid" id="kpi-grid"></div>
+    </section>
+
+    <!-- Filter Controls + 6-Slot Card Matrix -->
+    <section class="section" aria-label="六槽位卡片矩阵">
+      <div class="section-head section-head-wrap">
+        <div>
+          <h2>6 槽位验收矩阵</h2>
+          <span class="section-sub">点击预览图开启高清审图灯箱（支持 装配斑马纹 / BOM 爆炸线框 切换）</span>
+        </div>
+        <div class="filter-bar" id="status-filters" role="group" aria-label="状态过滤">
+          <button class="filter-btn active" data-filter="all">全部 (6)</button>
+          <button class="filter-btn" data-filter="passed">已过审</button>
+          <button class="filter-btn" data-filter="in_progress">推进中</button>
+          <button class="filter-btn" data-filter="blocked">待重建</button>
+        </div>
+      </div>
+
+      <div class="slot-pills" id="slot-pills" role="group" aria-label="槽位快速定位"></div>
+      <div class="card-grid" id="card-grid"></div>
+    </section>
+
+    <!-- Comparative Table -->
+    <section class="section" aria-label="六槽位指标对比表">
+      <div class="section-head">
+        <h2>6 槽位核心指标对比表</h2>
+        <span class="section-sub">统一等比三视图 IoU · 等角偏斜度 p95 · 包络/净空 · 悬空数</span>
+      </div>
+      <div class="table-wrap">
+        <table class="metrics-table" id="metrics-table">
+          <thead>
+            <tr>
+              <th>槽位</th>
+              <th>分支 / Commit</th>
+              <th>LoD0 / LoD1 Tris</th>
+              <th>三视图 IoU (前 / 侧 / 背顶)</th>
+              <th>均值 IoU</th>
+              <th>Skewness p95</th>
+              <th>包络误差 / 净空</th>
+              <th>悬空数</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="metrics-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- QA Gates & Evolution Log -->
+    <section class="section dual-grid" aria-label="门禁规范与演进日志">
+      <div class="panel">
+        <div class="section-head">
+          <h2>工业门禁规范</h2>
+          <span class="section-sub">防粗糙 CNC HiPoly 优先 + 零盲区校验</span>
+        </div>
+        <div class="gate-list" id="gate-list"></div>
+      </div>
+
+      <div class="panel">
+        <div class="section-head">
+          <h2>演进日志</h2>
+          <span class="section-sub">最近里程碑与管线治理记录</span>
+        </div>
+        <div class="log-list" id="log-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>Clockwork Furnace Blademaster · Public CI &amp; QA Acceptance Workbench</span>
+      <span>Static Zero-Dependency Build · Automated via GitHub Actions Pages</span>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="lightbox-backdrop" id="lightbox-backdrop"></div>
+    <div class="lightbox-dialog">
+      <div class="lightbox-header">
+        <div>
+          <h3 id="lb-title">审图灯箱</h3>
+          <p id="lb-subtitle" class="lb-sub"></p>
+        </div>
+        <div class="lightbox-actions">
+          <div class="lb-board-tabs" id="lb-board-tabs"></div>
+          <button class="lb-btn" id="lb-zoom" title="切换放大">缩放 100%</button>
+          <button class="lb-btn" id="lb-prev" title="上一槽位">←</button>
+          <button class="lb-btn" id="lb-next" title="下一槽位">→</button>
+          <button class="lb-btn lb-close" id="lb-close" title="关闭 (Esc)">✕</button>
+        </div>
+      </div>
+      <div class="lightbox-stage" id="lb-stage">
+        <img id="lb-img" alt="Slot render preview" />
+      </div>
+      <div class="lightbox-footer" id="lb-metrics"></div>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
