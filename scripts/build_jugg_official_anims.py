@@ -43,10 +43,9 @@ S2V_TO_WORKBENCH_SCALE = 1.0 / 2.54
 # Right-hand palm center (0.5 * (wrist_R + mid_0_R)) in Valve official sword_1 local
 # space (workbench meters), measured with 0.0 mm std across idle/run/attack/omni/victory.
 OFFICIAL_PALM_IN_SWORD1_LOCAL: tuple[float, float, float] = (-0.1228, -0.0637, -0.0163)
-# Clamp small per-clip handle-slide drift during held-sword frames while preserving
-# intentional sword-toss/spin frames (dist > 100 mm in idle_spin_sword / taunt).
+# Clamp per-clip handle-slide drift across ALL frames (including taunt & idle_spin_sword)
+# so sword_1 never detaches from the right palm (> 25 mm) or flies off-screen.
 MAX_HELD_GRIP_DRIFT_M = 0.015
-HELD_GRIP_THRESHOLD_M = 0.10
 
 # Curated core Juggernaut animation set covering all combat, skill, locomotion,
 # loadout, and status verification poses.
@@ -463,7 +462,7 @@ def build_official_anim_pack(source_glb: Path) -> dict[str, Any]:
                 grip_off_w = (sw_wt[0] + off_w[0], sw_wt[1] + off_w[1], sw_wt[2] + off_w[2])
                 dv = (grip_off_w[0] - palm_t[0], grip_off_w[1] - palm_t[1], grip_off_w[2] - palm_t[2])
                 dist_palm = math.sqrt(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2])
-                if dist_palm <= HELD_GRIP_THRESHOLD_M and dist_palm > MAX_HELD_GRIP_DRIFT_M:
+                if dist_palm > MAX_HELD_GRIP_DRIFT_M:
                     scale_clamp = MAX_HELD_GRIP_DRIFT_M / dist_palm
                     grip_target_w = (
                         palm_t[0] + dv[0] * scale_clamp,
@@ -620,10 +619,123 @@ def build_official_anim_pack(source_glb: Path) -> dict[str, Any]:
     return manifest
 
 
+def sanitize_existing_anim_glb(glb_path: Path = OUT_GLB) -> dict[str, float]:
+    """Sanitize sword_1 translation tracks in an existing 52-bone animation GLB so all
+    frames across all 17 clips keep gripToPalmMm <= 15 mm (zero cm-scale flying sword)."""
+    gltf, bin_data = _load_glb(glb_path)
+    buf = bytearray(bin_data)
+    nodes = gltf["nodes"]
+    name_to_idx = {n["name"]: i for i, n in enumerate(nodes)}
+    parent_of = [-1] * len(nodes)
+    for p_idx, node in enumerate(nodes):
+        for c_idx in node.get("children", []):
+            parent_of[c_idx] = p_idx
+    bind_t = [tuple(float(c) for c in n.get("translation", [0.0, 0.0, 0.0])) for n in nodes]
+    bind_r = [_qnorm(tuple(float(c) for c in n.get("rotation", [0.0, 0.0, 0.0, 1.0]))) for n in nodes]
+
+    sw_idx = name_to_idx["sword_1"]
+    wr_idx = name_to_idx["wrist_R"]
+    m0_idx = name_to_idx["mid_0_R"]
+    sw_parent = parent_of[sw_idx]
+
+    def fk_world(lt: list[tuple[float, float, float]], lr: list[tuple[float, float, float, float]]):
+        wt: list[tuple[float, float, float] | None] = [None] * len(nodes)
+        wr: list[tuple[float, float, float, float] | None] = [None] * len(nodes)
+
+        def solve(i: int) -> None:
+            if wt[i] is not None:
+                return
+            p = parent_of[i]
+            if p < 0:
+                wt[i], wr[i] = lt[i], lr[i]
+            else:
+                solve(p)
+                rt = _qrot(wr[p], lt[i])  # type: ignore[arg-type]
+                wt[i] = (wt[p][0] + rt[0], wt[p][1] + rt[1], wt[p][2] + rt[2])  # type: ignore[index]
+                wr[i] = _qmul(wr[p], lr[i])  # type: ignore[arg-type]
+
+        for i in range(len(nodes)):
+            solve(i)
+        return wt, wr
+
+    max_before_by_clip: dict[str, float] = {}
+    for anim in gltf.get("animations", []):
+        t_tracks: dict[int, list[tuple[float, float, float]]] = {}
+        r_tracks: dict[int, list[tuple[float, float, float, float]]] = {}
+        sw_t_acc_idx: int | None = None
+        for ch in anim["channels"]:
+            ni = ch["target"]["node"]
+            path = ch["target"]["path"]
+            out_idx = anim["samplers"][ch["sampler"]]["output"]
+            if path == "translation":
+                vals = [tuple(float(c) for c in v) for v in _read_accessor(gltf, bin_data, out_idx)]
+                t_tracks[ni] = vals
+                if ni == sw_idx:
+                    sw_t_acc_idx = out_idx
+            elif path == "rotation":
+                vals = [_qnorm(tuple(float(c) for c in v)) for v in _read_accessor(gltf, bin_data, out_idx)]
+                r_tracks[ni] = vals
+
+        if sw_t_acc_idx is None:
+            continue
+        sw_vals = list(t_tracks[sw_idx])
+        max_before = 0.0
+        changed = False
+        for f in range(len(sw_vals)):
+            lt = [t_tracks[i][min(f, len(t_tracks[i]) - 1)] if i in t_tracks else bind_t[i] for i in range(len(nodes))]
+            lr = [r_tracks[i][min(f, len(r_tracks[i]) - 1)] if i in r_tracks else bind_r[i] for i in range(len(nodes))]
+            wt, wr = fk_world(lt, lr)
+            palm = tuple(0.5 * (wt[wr_idx][k] + wt[m0_idx][k]) for k in range(3))  # type: ignore[index]
+            rot_grip_off = _qrot(wr[sw_idx], WEAPON_GRIP_OFFSET_FROM_SWORD1_BIND_M)  # type: ignore[arg-type]
+            grip_w = tuple(wt[sw_idx][k] + rot_grip_off[k] for k in range(3))  # type: ignore[index]
+            dv = (grip_w[0] - palm[0], grip_w[1] - palm[1], grip_w[2] - palm[2])
+            dist = math.sqrt(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2])
+            max_before = max(max_before, dist * 1000.0)
+            if dist > MAX_HELD_GRIP_DRIFT_M:
+                scale = MAX_HELD_GRIP_DRIFT_M / dist
+                clamped_grip = (palm[0] + dv[0] * scale, palm[1] + dv[1] * scale, palm[2] + dv[2] * scale)
+                new_sw_world = (
+                    clamped_grip[0] - rot_grip_off[0],
+                    clamped_grip[1] - rot_grip_off[1],
+                    clamped_grip[2] - rot_grip_off[2],
+                )
+                p_wt = wt[sw_parent]  # type: ignore[index]
+                p_wr = wr[sw_parent]  # type: ignore[index]
+                dp = (new_sw_world[0] - p_wt[0], new_sw_world[1] - p_wt[1], new_sw_world[2] - p_wt[2])
+                sw_vals[f] = _qrot(_qconj(p_wr), dp)
+                changed = True
+
+        max_before_by_clip[anim["name"]] = round(max_before, 2)
+        if changed:
+            acc = gltf["accessors"][sw_t_acc_idx]
+            bv = gltf["bufferViews"][acc["bufferView"]]
+            off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            for f, v in enumerate(sw_vals):
+                struct.pack_into("<3f", buf, off + f * 12, v[0], v[1], v[2])
+
+    json_bytes = _pad4(json.dumps(gltf, separators=(",", ":")).encode("utf-8"), b" ")
+    bin_bytes = _pad4(bytes(buf), b"\x00")
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_bytes)
+    with glb_path.open("wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, total_len))
+        f.write(struct.pack("<I4s", len(json_bytes), b"JSON"))
+        f.write(json_bytes)
+        f.write(struct.pack("<I4s", len(bin_bytes), b"BIN\x00"))
+        f.write(bin_bytes)
+    return max_before_by_clip
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build lightweight 52-bone Dota 2 Juggernaut official animation GLB.")
-    parser.add_argument("--source-glb", type=Path, required=True, help="Path to full Source2Viewer-CLI exported juggernaut.glb")
+    parser.add_argument("--source-glb", type=Path, default=None, help="Path to full Source2Viewer-CLI exported juggernaut.glb")
+    parser.add_argument("--sanitize-existing", action="store_true", help="Sanitize sword_1 translation tracks in existing site/models/juggernaut_anims.glb")
     args = parser.parse_args()
+    if args.sanitize_existing:
+        res = sanitize_existing_anim_glb(OUT_GLB)
+        print(f"Sanitized {OUT_GLB.relative_to(REPO_ROOT)}: {len(res)} clips checked (taunt before={res.get('taunt')} mm)")
+        return 0
+    if args.source_glb is None:
+        parser.error("--source-glb is required unless --sanitize-existing is set")
     build_official_anim_pack(args.source_glb)
     return 0
 

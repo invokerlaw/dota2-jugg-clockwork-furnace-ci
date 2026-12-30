@@ -3,16 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="workbench-asset-version" content="20261230r5" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="workbench-asset-version" content="20261230r6" />
   <title>Clockwork Furnace · 6-Slot CAD/QA Acceptance Workbench</title>
-  <link rel="stylesheet" href="styles.css?v=20261230r5" />
+  <link rel="stylesheet" href="styles.css?v=20261230r6" />
   <script>
-    window.__WORKBENCH_ASSET_VER__ = "20261230r5";
+    window.__WORKBENCH_ASSET_VER__ = "20261230r6";
   </script>
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three/build/three.module.min.js?v=20261230r5",
+        "three": "./vendor/three/build/three.module.min.js?v=20261230r6",
+        "three/addons/controls/OrbitControls.js": "./vendor/three/examples/jsm/controls/OrbitControls.js?v=20261230r6",
+        "three/addons/loaders/GLTFLoader.js": "./vendor/three/examples/jsm/loaders/GLTFLoader.js?v=20261230r6",
+        "three/addons/loaders/FBXLoader.js": "./vendor/three/examples/jsm/loaders/FBXLoader.js?v=20261230r6",
+        "three/addons/environments/RoomEnvironment.js": "./vendor/three/examples/jsm/environments/RoomEnvironment.js?v=20261230r6",
         "three/addons/": "./vendor/three/examples/jsm/"
       }
     }
@@ -52,7 +59,7 @@
       <div class="section-head section-head-wrap">
         <div>
           <h2>主宰官方动作 3D 预览器 &amp; 6 槽位试穿视口（52 骨实导动画）</h2>
-          <span class="section-sub">左键旋转 · 滚轮缩放 · 右键平移 · 内置 Dota 2 VPK 官方主宰 17 轨核心动作，支持 0.25x 慢放、时间轴拖拽与 52 骨线框叠加</span>
+          <span class="section-sub">左键旋转 · 滚轮缩放 · 右键平移 · 桌面双栏同屏直视动作切换 · 0.25x 慢放、时间轴拖拽与 52 骨线框</span>
         </div>
         <div class="v3d-cam-bar">
           <button class="v3d-btn" data-cam="iso">3/4 轴测</button>
@@ -66,104 +73,116 @@
       </div>
 
       <div class="v3d-shell" id="v3d-dropzone">
-        <div class="v3d-toolbar">
-          <div class="v3d-group v3d-group-grow">
-            <span class="v3d-label">主宰官方动作</span>
-            <select id="v3d-anim-select" class="v3d-select" aria-label="选择主宰官方动作">
-              <option value="bind">加载官方动作中...</option>
-            </select>
-            <label class="v3d-btn v3d-import-btn" for="v3d-anim-file" title="支持拖入或选择自定义 .glb / .fbx 动作包覆盖预览">
-              ＋ 导入自定义 (.glb / .fbx)
-            </label>
-            <input type="file" id="v3d-anim-file" accept=".glb,.gltf,.fbx" hidden />
-          </div>
+        <div class="v3d-workspace">
+          <aside class="v3d-controls-col" aria-label="3D 动作与材质控制栏">
+            <div class="v3d-toolbar v3d-toolbar-compact">
+              <div class="v3d-group v3d-group-full">
+                <span class="v3d-label">主宰官方动作</span>
+                <select id="v3d-anim-select" class="v3d-select" aria-label="选择主宰官方动作">
+                  <option value="bind">加载官方动作中...</option>
+                </select>
+                <label class="v3d-btn v3d-import-btn" for="v3d-anim-file" title="支持拖入或选择自定义 .glb / .fbx 动作包覆盖预览">
+                  ＋ 导入
+                </label>
+                <input type="file" id="v3d-anim-file" accept=".glb,.gltf,.fbx" hidden />
+              </div>
 
-          <div class="v3d-group v3d-playback">
-            <button class="v3d-btn active" id="v3d-play">⏸ 暂停</button>
-            <div class="v3d-btn-row" role="group" aria-label="倍速调节">
-              <button class="v3d-btn" data-speed="0.25">0.25x</button>
-              <button class="v3d-btn" data-speed="0.5">0.5x</button>
-              <button class="v3d-btn active" data-speed="1">1x</button>
+              <div class="v3d-group v3d-playback v3d-group-full">
+                <button class="v3d-btn active" id="v3d-play">⏸ 暂停</button>
+                <div class="v3d-btn-row" role="group" aria-label="倍速调节">
+                  <button class="v3d-btn" data-speed="0.25">0.25x</button>
+                  <button class="v3d-btn" data-speed="0.5">0.5x</button>
+                  <button class="v3d-btn active" data-speed="1">1x</button>
+                </div>
+                <label class="v3d-speed-wrap">
+                  <input type="range" id="v3d-speed" min="0.25" max="1.5" step="0.05" value="1.0" aria-label="播放倍速细调" />
+                  <strong id="v3d-speed-val">1.00x</strong>
+                </label>
+              </div>
             </div>
-            <label class="v3d-speed-wrap">
-              <input type="range" id="v3d-speed" min="0.25" max="1.5" step="0.05" value="1.0" aria-label="播放倍速细调" />
-              <strong id="v3d-speed-val">1.00x</strong>
-            </label>
-          </div>
-        </div>
 
-        <div class="v3d-toolbar v3d-toolbar-sub v3d-timeline-bar">
-          <div class="v3d-group v3d-timeline-wrap">
-            <span class="v3d-label">时间轴</span>
-            <input type="range" id="v3d-timeline" class="v3d-timeline-slider" min="0" max="1" step="0.001" value="0" aria-label="动作时间轴拖拽" />
-            <span id="v3d-time-readout" class="v3d-time-readout">0.00s / 0.00s · F0/0</span>
-          </div>
-        </div>
+            <div class="v3d-toolbar v3d-toolbar-sub v3d-timeline-bar">
+              <div class="v3d-group v3d-timeline-wrap">
+                <span class="v3d-label">时间轴</span>
+                <input type="range" id="v3d-timeline" class="v3d-timeline-slider" min="0" max="1" step="0.001" value="0" aria-label="动作时间轴拖拽" />
+                <span id="v3d-time-readout" class="v3d-time-readout">0.00s / 0.00s · F0/0</span>
+              </div>
+            </div>
 
-        <div class="v3d-toolbar v3d-toolbar-sub">
-          <div class="v3d-group">
-            <span class="v3d-label">快捷切换</span>
-            <div class="v3d-btn-row" id="v3d-anim-bar">
-              <span class="pill pill-muted">正在加载官方主宰动作包...</span>
+            <div class="v3d-toolbar v3d-toolbar-sub v3d-anim-bar-section">
+              <div class="v3d-group v3d-group-col">
+                <span class="v3d-label">快捷切换（17 轨官方动作）</span>
+                <div class="v3d-btn-row v3d-anim-bar" id="v3d-anim-bar">
+                  <span class="pill pill-muted">正在加载官方主宰动作包...</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v3d-notice" id="v3d-anim-notice">
+              正在并行加载主宰 52 骨底模、6 槽位与 <code>models/juggernaut_anims.glb</code> 官方动画包，可直接预选任意动作。
+            </div>
+
+            <div class="v3d-toolbar v3d-toolbar-sub">
+              <div class="v3d-group v3d-group-col">
+                <div class="v3d-ward-head">
+                  <span class="v3d-label">06_Ability2 守卫动画 (6 轨)</span>
+                  <span id="v3d-ward-time-readout" class="v3d-time-readout v3d-ward-readout">0.00s / 0.00s · F0/0</span>
+                </div>
+                <div class="v3d-btn-row" id="v3d-ward-anim-bar"></div>
+                <button class="v3d-btn" id="v3d-focus-ward">聚焦守卫</button>
+              </div>
+            </div>
+
+            <div class="v3d-toolbar v3d-toolbar-sub">
+              <div class="v3d-group v3d-group-col">
+                <span class="v3d-label">实时换装（单击穿脱 · 双击聚焦）</span>
+                <div class="v3d-btn-row">
+                  <button class="v3d-btn" id="v3d-equip-all">全套穿上</button>
+                  <div class="v3d-btn-row" id="v3d-equip-bar"></div>
+                </div>
+              </div>
+
+              <div class="v3d-group v3d-group-col">
+                <span class="v3d-label">Dota 2 底模</span>
+                <div class="v3d-btn-row">
+                  <button class="v3d-btn active" data-base-mode="solid">实色底模</button>
+                  <button class="v3d-btn" data-base-mode="xray">X-Ray 半透</button>
+                  <button class="v3d-btn" data-base-mode="hidden">隐藏底模</button>
+                </div>
+              </div>
+
+              <div class="v3d-group v3d-group-col">
+                <span class="v3d-label">材质着色</span>
+                <div class="v3d-btn-row">
+                  <button class="v3d-btn active" data-shader="pbr">实装 PBR</button>
+                  <button class="v3d-btn" data-shader="brass">暗金纯色</button>
+                  <button class="v3d-btn" data-shader="clay">白模粘土</button>
+                  <button class="v3d-btn" data-shader="wireframe">拓扑线框</button>
+                  <button class="v3d-btn" data-shader="normal">法线检查</button>
+                </div>
+              </div>
+            </div>
+
+            <details class="v3d-meta-details" id="v3d-meta-details">
+              <summary class="v3d-meta-summary">动作元数据与来源信息（点击展开/收起）</summary>
+              <div class="v3d-meta-strip" id="v3d-anim-meta" aria-label="官方动作元数据">
+                <span class="v3d-meta-item">骨骼数: <strong id="meta-bones">52 骨</strong></span>
+                <span class="v3d-meta-item">官方动作总数: <strong id="meta-count">--</strong></span>
+                <span class="v3d-meta-item">当前时长: <strong id="meta-duration">--</strong></span>
+                <span class="v3d-meta-item">帧率: <strong id="meta-fps">--</strong></span>
+                <span class="v3d-meta-item">动作包体积: <strong id="meta-size">--</strong></span>
+                <span class="v3d-meta-item">来源: <strong id="meta-source">Dota 2 VPK (juggernaut.vmdl_c)</strong></span>
+              </div>
+            </details>
+          </aside>
+
+          <div class="v3d-stage-col">
+            <div class="v3d-stage">
+              <div id="viewer3d-canvas" class="v3d-canvas"></div>
+              <div id="viewer3d-loading" class="v3d-loading">正在初始化 WebGL 3D 渲染管线...</div>
+              <div id="viewer3d-hud" class="v3d-hud"></div>
             </div>
           </div>
-        </div>
-
-        <div class="v3d-meta-strip" id="v3d-anim-meta" aria-label="官方动作元数据">
-          <span class="v3d-meta-item">骨骼数: <strong id="meta-bones">52 骨</strong></span>
-          <span class="v3d-meta-item">官方动作总数: <strong id="meta-count">--</strong></span>
-          <span class="v3d-meta-item">当前时长: <strong id="meta-duration">--</strong></span>
-          <span class="v3d-meta-item">帧率: <strong id="meta-fps">--</strong></span>
-          <span class="v3d-meta-item">动作包体积: <strong id="meta-size">--</strong></span>
-          <span class="v3d-meta-item">来源: <strong id="meta-source">Dota 2 VPK (juggernaut.vmdl_c)</strong></span>
-        </div>
-
-        <div class="v3d-notice" id="v3d-anim-notice">
-          正在从 <code>models/juggernaut_anims.glb</code> 加载 Dota 2 官方主宰 52 骨动画轨道，加载完成后将通过 <code>THREE.AnimationMixer</code> 实时驱动底模与全部穿戴槽位。
-        </div>
-
-        <div class="v3d-toolbar v3d-toolbar-sub">
-          <div class="v3d-group">
-            <span class="v3d-label">06_Ability2 守卫实导动画 (FBX 6 轨)</span>
-            <div class="v3d-btn-row" id="v3d-ward-anim-bar"></div>
-            <button class="v3d-btn" id="v3d-focus-ward">聚焦守卫</button>
-          </div>
-        </div>
-
-        <div class="v3d-toolbar v3d-toolbar-sub">
-          <div class="v3d-group">
-            <span class="v3d-label">实时换装（单击穿脱 · 双击聚焦）</span>
-            <div class="v3d-btn-row">
-              <button class="v3d-btn" id="v3d-equip-all">全套穿上</button>
-              <div class="v3d-btn-row" id="v3d-equip-bar"></div>
-            </div>
-          </div>
-
-          <div class="v3d-group">
-            <span class="v3d-label">Dota 2 底模</span>
-            <div class="v3d-btn-row">
-              <button class="v3d-btn active" data-base-mode="solid">实色底模</button>
-              <button class="v3d-btn" data-base-mode="xray">X-Ray 半透</button>
-              <button class="v3d-btn" data-base-mode="hidden">隐藏底模</button>
-            </div>
-          </div>
-
-          <div class="v3d-group">
-            <span class="v3d-label">材质着色</span>
-            <div class="v3d-btn-row">
-              <button class="v3d-btn active" data-shader="pbr">实装 PBR 材质</button>
-              <button class="v3d-btn" data-shader="brass">暗金纯色</button>
-              <button class="v3d-btn" data-shader="clay">白模粘土</button>
-              <button class="v3d-btn" data-shader="wireframe">拓扑线框</button>
-              <button class="v3d-btn" data-shader="normal">法线检查</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="v3d-stage">
-          <div id="viewer3d-canvas" class="v3d-canvas"></div>
-          <div id="viewer3d-loading" class="v3d-loading">正在初始化 WebGL 3D 渲染管线...</div>
-          <div id="viewer3d-hud" class="v3d-hud"></div>
         </div>
       </div>
     </section>
@@ -264,7 +283,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261230r5" defer></script>
-  <script type="module" src="viewer3d.js?v=20261230r5"></script>
+  <script src="app.js?v=20261230r6" defer></script>
+  <script type="module" src="viewer3d.js?v=20261230r6"></script>
 </body>
 </html>

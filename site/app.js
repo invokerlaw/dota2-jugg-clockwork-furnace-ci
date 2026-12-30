@@ -2,7 +2,7 @@
   const ASSET_VER =
     window.__WORKBENCH_ASSET_VER__ ||
     document.querySelector('meta[name="workbench-asset-version"]')?.content ||
-    "20261230r5";
+    "20261230r6";
   const withVer = (url) =>
     url ? `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(ASSET_VER)}` : url;
 
@@ -302,6 +302,15 @@
     const res = await fetch(withVer("./data/status.json"), { cache: "no-store" });
     if (!res.ok) throw new Error(`Failed to load status.json (${res.status})`);
     const data = await res.json();
+    const remoteVer = data?.project?.asset_version;
+    if (remoteVer && remoteVer !== ASSET_VER) {
+      const curUrl = new URL(window.location.href);
+      if (curUrl.searchParams.get("v") !== remoteVer) {
+        curUrl.searchParams.set("v", remoteVer);
+        window.location.replace(curUrl.toString());
+        return;
+      }
+    }
     state.data = data;
     window.__WORKBENCH_DATA__ = data;
 

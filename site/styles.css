@@ -138,7 +138,7 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
 .kpi-val.ember { color: var(--ember); }
 .kpi-hint { font-size: 11px; color: var(--text-muted); }
 
-/* 3D Viewer Shell */
+/* 3D Viewer Shell & Side-by-Side Workspace */
 .v3d-shell {
   background: var(--bg-card);
   border: 1px solid var(--border-gold);
@@ -147,15 +147,39 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
 }
 
+.v3d-workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.v3d-controls-col {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
+}
+
+.v3d-stage-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .v3d-toolbar {
-  padding: 12px 16px;
+  padding: 10px 14px;
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
+}
+
+.v3d-toolbar-compact {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
 }
 
 .v3d-toolbar-sub {
@@ -165,6 +189,26 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
 .v3d-group {
   display: flex;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v3d-group-full {
+  width: 100%;
+}
+
+.v3d-group-col {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.v3d-ward-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -181,8 +225,14 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
 .v3d-cam-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
+  touch-action: manipulation;
+}
+
+.v3d-anim-bar,
+#v3d-ward-anim-bar {
+  touch-action: manipulation;
 }
 
 .v3d-btn,
@@ -191,9 +241,10 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
   color: var(--text-muted);
   border: 1px solid var(--border);
   border-radius: 7px;
-  padding: 5px 10px;
+  padding: 5px 9px;
   font-size: 12px;
   cursor: pointer;
+  touch-action: manipulation;
   transition: all 0.14s ease;
 }
 
@@ -210,7 +261,7 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
 
 .v3d-btn.active,
 .v3d-chip.active {
-  background: rgba(229, 171, 72, 0.18);
+  background: rgba(229, 171, 72, 0.2);
   color: var(--gold-bright);
   border-color: var(--gold);
   font-weight: 600;
@@ -228,12 +279,30 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
 }
 
 .v3d-notice {
-  padding: 9px 16px;
+  padding: 8px 14px;
   font-size: 12px;
   color: #cdd6e4;
   background: rgba(229, 171, 72, 0.08);
   border-bottom: 1px solid var(--border);
-  line-height: 1.5;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v3d-notice.is-error {
+  background: rgba(239, 91, 91, 0.14);
+  color: #ffd0d0;
+  border-bottom-color: rgba(239, 91, 91, 0.45);
+}
+
+.v3d-retry-btn {
+  border-color: var(--red);
+  color: #ffd0d0;
+  background: rgba(239, 91, 91, 0.2);
+  font-weight: 600;
 }
 
 .v3d-notice code {
@@ -259,34 +328,32 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 7px;
-  padding: 4px 10px;
+  padding: 4px 8px;
 }
 
 .v3d-speed-wrap input[type="range"] {
-  width: 78px;
+  width: 68px;
   accent-color: var(--gold);
 }
 
 .v3d-speed-wrap strong {
   font-family: var(--mono);
   color: var(--gold-bright);
-  min-width: 38px;
-}
-
-.v3d-group-grow {
-  flex: 1 1 320px;
+  min-width: 36px;
 }
 
 .v3d-select {
+  flex: 1 1 180px;
   background: var(--bg-card);
   color: var(--gold-bright);
   border: 1px solid var(--border-gold);
   border-radius: 7px;
-  padding: 5px 10px;
+  padding: 5px 9px;
   font-size: 12px;
   font-family: var(--sans);
-  min-width: 210px;
+  min-width: 160px;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .v3d-select:focus {
@@ -296,39 +363,68 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
 }
 
 .v3d-timeline-bar {
-  padding: 9px 16px;
+  padding: 8px 14px;
 }
 
 .v3d-timeline-wrap {
   width: 100%;
   flex-wrap: nowrap;
-  gap: 12px;
+  gap: 10px;
 }
 
 .v3d-timeline-slider {
   flex: 1 1 auto;
-  min-width: 160px;
+  min-width: 100px;
   accent-color: var(--gold);
   cursor: pointer;
 }
 
 .v3d-time-readout {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 11px;
   color: var(--gold-bright);
   white-space: nowrap;
-  min-width: 165px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.v3d-meta-strip {
-  padding: 8px 16px;
+.v3d-ward-readout {
+  color: var(--text-muted);
+}
+
+.v3d-meta-details {
   background: rgba(11, 13, 16, 0.65);
   border-bottom: 1px solid var(--border);
+}
+
+.v3d-meta-summary {
+  padding: 7px 14px;
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.v3d-meta-summary::-webkit-details-marker {
+  display: none;
+}
+
+.v3d-meta-summary::before {
+  content: "▸ ";
+  color: var(--gold);
+}
+
+.v3d-meta-details[open] .v3d-meta-summary::before {
+  content: "▾ ";
+}
+
+.v3d-meta-strip {
+  padding: 6px 14px 10px;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 10px 16px;
   flex-wrap: wrap;
   font-family: var(--mono);
   font-size: 11px;
@@ -342,8 +438,27 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
 
 .v3d-stage {
   position: relative;
-  height: 540px;
+  height: 560px;
   background: #0b0e13;
+}
+
+@media (min-width: 1024px) {
+  .v3d-workspace {
+    grid-template-columns: 420px minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .v3d-controls-col {
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+    max-height: 700px;
+    overflow-y: auto;
+  }
+
+  .v3d-stage {
+    height: 100%;
+    min-height: 640px;
+  }
 }
 
 .v3d-canvas {

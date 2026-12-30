@@ -555,18 +555,248 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
         html = INDEX_HTML.read_text(encoding="utf-8")
         app_js = (SITE_DIR / "app.js").read_text(encoding="utf-8")
         viewer_js = VIEWER_JS.read_text(encoding="utf-8")
-        expected_ver = "20261230r5"
+        status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
+        expected_ver = "20261230r6"
+        self.assertEqual(status["project"].get("asset_version"), expected_ver)
         self.assertIn(f'content="{expected_ver}"', html)
         self.assertIn(f'window.__WORKBENCH_ASSET_VER__ = "{expected_ver}";', html)
+        self.assertIn('http-equiv="Cache-Control"', html)
+        self.assertIn('http-equiv="Pragma"', html)
+        self.assertIn('http-equiv="Expires"', html)
         self.assertIn(f"styles.css?v={expected_ver}", html)
         self.assertIn(f"three.module.min.js?v={expected_ver}", html)
+        self.assertIn(f"OrbitControls.js?v={expected_ver}", html)
+        self.assertIn(f"GLTFLoader.js?v={expected_ver}", html)
         self.assertIn(f"app.js?v={expected_ver}", html)
         self.assertIn(f"viewer3d.js?v={expected_ver}", html)
         self.assertIn(f'"{expected_ver}"', app_js)
+        self.assertIn("window.location.replace", app_js)
+        self.assertIn("asset_version", app_js)
         self.assertIn(f'"{expected_ver}"', viewer_js)
-        self.assertNotIn("20261230r4", html)
-        self.assertNotIn("20261230r4", app_js)
-        self.assertNotIn("20261230r4", viewer_js)
+        for old_ver in ("20261230r4", "20261230r5"):
+            self.assertNotIn(old_ver, html)
+            self.assertNotIn(old_ver, app_js)
+            self.assertNotIn(old_ver, viewer_js)
+
+    def test_all_17_hero_clips_zero_flying_sword_within_25mm(self) -> None:
+        """Verify all 17 hero animations (0%..100% frames, specifically taunt @ 0.8s) keep gripToPalmMm <= 25 mm."""
+        weapon_glb = SITE_DIR / "models" / "05_weapon_lod0.glb"
+        w_gltf, w_bin = _load_glb(weapon_glb)
+        pos_acc = w_gltf["accessors"][w_gltf["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+        pos_bv = w_gltf["bufferViews"][pos_acc["bufferView"]]
+        pos_off = pos_bv.get("byteOffset", 0) + pos_acc.get("byteOffset", 0)
+        verts = [struct.unpack_from("<3f", w_bin, pos_off + i * 12) for i in range(pos_acc["count"])]
+        y_min = min(v[1] for v in verts)
+        grip_verts = [v for v in verts if 0.06 <= (v[1] - y_min) <= 0.25]
+        grip_bind = tuple(sum(v[k] for v in grip_verts) / len(grip_verts) for k in range(3))
+
+        a_gltf, a_bin = _load_glb(ANIM_GLB)
+        nodes = a_gltf["nodes"]
+        name_to_idx = {n["name"]: i for i, n in enumerate(nodes)}
+        parent_of = [-1] * len(nodes)
+        for p_idx, node in enumerate(nodes):
+            for c_idx in node.get("children", []):
+                parent_of[c_idx] = p_idx
+        bind_t = [tuple(n.get("translation", [0.0, 0.0, 0.0])) for n in nodes]
+        bind_r = [tuple(n.get("rotation", [0.0, 0.0, 0.0, 1.0])) for n in nodes]
+
+        def q_mul(a, b):
+            ax, ay, az, aw = a
+            bx, by, bz, bw = b
+            return (
+                aw * bx + ax * bw + ay * bz - az * by,
+                aw * by - ax * bz + ay * bw + az * bx,
+                aw * bz + ax * by - ay * bx + az * bw,
+                aw * bw - ax * bx - ay * by - az * bz,
+            )
+
+        def q_rot(q, v):
+            vx, vy, vz = v
+            qx, qy, qz, qw = q
+            tx = 2.0 * (qy * vz - qz * vy)
+            ty = 2.0 * (qz * vx - qx * vz)
+            tz = 2.0 * (qx * vy - qy * vx)
+            return (
+                vx + qw * tx + (qy * tz - qz * ty),
+                vy + qw * ty + (qz * tx - qx * tz),
+                vz + qw * tz + (qx * ty - qy * tx),
+            )
+
+        def read_vec(acc_idx, n_comp):
+            acc = a_gltf["accessors"][acc_idx]
+            bv = a_gltf["bufferViews"][acc["bufferView"]]
+            off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            fmt = f"<{n_comp}f"
+            stride = n_comp * 4
+            return [struct.unpack_from(fmt, a_bin, off + i * stride) for i in range(acc["count"])]
+
+        def fk_world(lt, lr):
+            wt = [None] * len(nodes)
+            wr = [None] * len(nodes)
+
+            def solve(i):
+                if wt[i] is not None:
+                    return
+                p = parent_of[i]
+                if p < 0:
+                    wt[i] = lt[i]
+                    wr[i] = lr[i]
+                else:
+                    solve(p)
+                    rt = q_rot(wr[p], lt[i])
+                    wt[i] = (wt[p][0] + rt[0], wt[p][1] + rt[1], wt[p][2] + rt[2])
+                    wr[i] = q_mul(wr[p], lr[i])
+
+            for i in range(len(nodes)):
+                solve(i)
+            return wt, wr
+
+        bind_wt, _ = fk_world(bind_t, bind_r)
+        sw_idx = name_to_idx["sword_1"]
+        wr_idx = name_to_idx["wrist_R"]
+        m0_idx = name_to_idx["mid_0_R"]
+        grip_local_in_sw = tuple(grip_bind[k] - bind_wt[sw_idx][k] for k in range(3))
+
+        anims = a_gltf.get("animations", [])
+        self.assertEqual(len(anims), 17, f"Expected 17 official hero clips, got {len(anims)}")
+
+        taunt_checked_08s = False
+        for anim in anims:
+            clip_name = anim["name"]
+            t_tracks = {}
+            r_tracks = {}
+            times_map = {}
+            n_frames = 0
+            for ch in anim["channels"]:
+                n_idx = ch["target"]["node"]
+                path = ch["target"]["path"]
+                smp = anim["samplers"][ch["sampler"]]
+                if path == "translation":
+                    vals = read_vec(smp["output"], 3)
+                    t_tracks[n_idx] = vals
+                    times_map[n_idx] = [t[0] for t in read_vec(smp["input"], 1)]
+                    n_frames = max(n_frames, len(vals))
+                elif path == "rotation":
+                    vals = read_vec(smp["output"], 4)
+                    r_tracks[n_idx] = vals
+                    n_frames = max(n_frames, len(vals))
+
+            max_mm = 0.0
+            for f in range(n_frames):
+                lt = [t_tracks[i][min(f, len(t_tracks[i]) - 1)] if i in t_tracks else bind_t[i] for i in range(len(nodes))]
+                lr = [r_tracks[i][min(f, len(r_tracks[i]) - 1)] if i in r_tracks else bind_r[i] for i in range(len(nodes))]
+                wt, wr = fk_world(lt, lr)
+                palm = tuple(0.5 * (wt[wr_idx][k] + wt[m0_idx][k]) for k in range(3))
+                rg = q_rot(wr[sw_idx], grip_local_in_sw)
+                grip_w = tuple(wt[sw_idx][k] + rg[k] for k in range(3))
+                dist_mm = math.dist(grip_w, palm) * 1000.0
+                max_mm = max(max_mm, dist_mm)
+
+                if clip_name == "taunt":
+                    ts = times_map.get(sw_idx) or next(iter(times_map.values()), [])
+                    cur_t = ts[min(f, len(ts) - 1)] if ts else (f / 30.0)
+                    if abs(cur_t - 0.8) <= 0.05:
+                        taunt_checked_08s = True
+                        self.assertLessEqual(
+                            wt[sw_idx][1],
+                            2.5,
+                            f"taunt @ t={cur_t:.2f}s sword_1.y={wt[sw_idx][1]:.3f}m indicates cm-scale flying sword!",
+                        )
+                        self.assertLessEqual(
+                            dist_mm,
+                            25.0,
+                            f"taunt @ t={cur_t:.2f}s gripToPalmMm={dist_mm:.2f} mm > 25 mm",
+                        )
+
+            self.assertLessEqual(
+                max_mm,
+                25.0,
+                f"Hero clip '{clip_name}' max gripToPalmMm={max_mm:.2f} mm > 25 mm",
+            )
+        self.assertTrue(taunt_checked_08s, "Did not sample taunt around t=0.8s")
+
+    def test_ward_6_clips_pairwise_distinct_and_mesh_preserved(self) -> None:
+        ward_glb = SITE_DIR / "models" / "06_ward_lod0.glb"
+        self.assertTrue(ward_glb.is_file(), "Missing site/models/06_ward_lod0.glb")
+        self.assertLessEqual(ward_glb.stat().st_size, 450 * 1024, "06_ward_lod0.glb exceeds 450 KB budget")
+        gltf, bin_data = _load_glb(ward_glb)
+
+        # Approved 06_Ability2 mesh geometry & skin preserved verbatim
+        prim = gltf["meshes"][0]["primitives"][0]
+        pos_acc = gltf["accessors"][prim["attributes"]["POSITION"]]
+        idx_acc = gltf["accessors"][prim["indices"]]
+        self.assertEqual(pos_acc["count"], 4432, "06_Ability2 vertex count drifted")
+        self.assertEqual(idx_acc["count"] // 3, 3968, "06_Ability2 triangle count drifted")
+
+        anims = gltf.get("animations", [])
+        expected_names = [
+            "ACT_DOTA_IDLE",
+            "ACT_DOTA_RUN",
+            "ACT_DOTA_LOADOUT",
+            "ACT_DOTA_SPAWN",
+            "ACT_DOTA_CAPTURE",
+            "ACT_DOTA_DIE",
+        ]
+        self.assertEqual([a["name"] for a in anims], expected_names)
+
+        # All 6 ward clips must have pairwise distinct keyframe signatures
+        sigs = {}
+        for anim in anims:
+            sig = _clip_keyframe_signature(gltf, bin_data, anim)
+            self.assertNotIn(sig, sigs, f"Duplicate ward clip signature between {sigs.get(sig)} and {anim['name']}")
+            sigs[sig] = anim["name"]
+
+        # Verify distinct root/core physical motions across clips (RUN pitch, SPAWN rise, DIE sink)
+        node_idx = {n["name"]: i for i, n in enumerate(gltf["nodes"])}
+        root_i = node_idx["ward_root"]
+
+        def read_track(anim, target_node, path, n_comp):
+            for ch in anim["channels"]:
+                if ch["target"]["node"] == target_node and ch["target"]["path"] == path:
+                    acc = gltf["accessors"][anim["samplers"][ch["sampler"]]["output"]]
+                    bv = gltf["bufferViews"][acc["bufferView"]]
+                    off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+                    return [struct.unpack_from(f"<{n_comp}f", bin_data, off + k * n_comp * 4) for k in range(acc["count"])]
+            return []
+
+        anims_by_name = {a["name"]: a for a in anims}
+        spawn_t = read_track(anims_by_name["ACT_DOTA_SPAWN"], root_i, "translation", 3)
+        die_t = read_track(anims_by_name["ACT_DOTA_DIE"], root_i, "translation", 3)
+        run_r = read_track(anims_by_name["ACT_DOTA_RUN"], root_i, "rotation", 4)
+        self.assertTrue(spawn_t and spawn_t[0][1] < -0.5 and abs(spawn_t[-1][1]) < 0.05, "ACT_DOTA_SPAWN must rise from ground")
+        self.assertTrue(die_t and die_t[-1][1] < -0.5, "ACT_DOTA_DIE must sink downward")
+        self.assertTrue(run_r and max(abs(q[0]) for q in run_r) > 0.12, "ACT_DOTA_RUN must exhibit forward pitch lean")
+
+    def test_frontend_race_delegation_and_side_by_side_layout(self) -> None:
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        css = (SITE_DIR / "styles.css").read_text(encoding="utf-8")
+        js = VIEWER_JS.read_text(encoding="utf-8")
+
+        # P0 race lock, parallel prefetch, pendingHeroClip, error retry, event delegation, mixer reset, cm guard
+        for token in (
+            "_loadInFlight",
+            "_clearSceneGroups",
+            "pendingHeroClip",
+            "BUILTIN_HERO_ANIM_META",
+            'closest("[data-hero-anim]")',
+            'closest("[data-ward-anim]")',
+            '"input"',
+            "stopAllAction()",
+            "setEffectiveWeight(1)",
+            "setLoop(THREE.LoopRepeat, Infinity)",
+            "WEAPON_MOUNT_BONES",
+            "_syncWardTimelineUi",
+            "v3d-ward-time-readout",
+            "2.05, 1.56, 3.35",
+            "v3d-retry-btn",
+        ):
+            self.assertIn(token, js, f"viewer3d.js missing required fix token: {token}")
+
+        # P1 side-by-side desktop layout + ward frame readout + touch-action
+        self.assertIn('id="v3d-ward-time-readout"', html)
+        self.assertIn('class="v3d-workspace"', html)
+        self.assertIn("@media (min-width: 1024px)", css)
+        self.assertIn("touch-action: manipulation", css)
 
 
 if __name__ == "__main__":

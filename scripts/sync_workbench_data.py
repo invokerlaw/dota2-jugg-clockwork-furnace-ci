@@ -38,6 +38,7 @@ MAX_TOTAL_PREVIEWS_KB = 1500
 MAX_SINGLE_GLB_KB = 450
 MAX_TOTAL_GLB_KB = 2400
 MAX_HERO_ANIM_GLB_KB = 8192
+ASSET_VERSION = "20261230r6"
 REQUIRED_HERO_ANIMS = {"idle", "run", "attack", "blade_fury", "omnislash", "loadout", "victory", "death"}
 
 # Official 52-bone Dota 2 Juggernaut skeleton (parent_name, world_pos_maya_cm Y-up)
@@ -1568,6 +1569,7 @@ def sync(
             "name": "Clockwork Furnace Blademaster",
             "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
             "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
+            "asset_version": ASSET_VERSION,
             "generated_at_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci",
         },
@@ -1608,6 +1610,10 @@ def validate() -> int:
     except json.JSONDecodeError as exc:
         print(f"Invalid JSON in status.json: {exc}", file=sys.stderr)
         return 1
+
+    asset_ver = data.get("project", {}).get("asset_version")
+    if asset_ver != ASSET_VERSION:
+        errors.append(f"status.json project.asset_version mismatch: expected {ASSET_VERSION!r}, got {asset_ver!r}")
 
     slots = data.get("slots", [])
     expected_ids = {"01_Head", "02_Back", "03_Arms", "04_Legs", "05_Weapon", "06_Ability2"}
@@ -1761,6 +1767,282 @@ def validate() -> int:
     return 0
 
 
+def upgrade_ward_glb_distinct_animations(glb_path: Path | None = None) -> dict[str, Any]:
+    """Upgrade 06_ward_lod0.glb's 6 animation tracks to have distinct bone trajectories
+    while keeping the approved 06_Ability2 mesh, geometry, skin, and 8-bone hierarchy 100% intact."""
+    target = glb_path or (MODELS_DIR / "06_ward_lod0.glb")
+    raw = target.read_bytes()
+    magic, version, total_len = struct.unpack_from("<4sII", raw, 0)
+    if magic != b"glTF" or version != 2 or total_len != len(raw):
+        raise ValueError(f"Invalid GLB header in {target}")
+    jlen, jtype = struct.unpack_from("<I4s", raw, 12)
+    if jtype != b"JSON":
+        raise ValueError("Missing JSON chunk")
+    gltf = json.loads(raw[20 : 20 + jlen].decode("utf-8"))
+    boff = 20 + jlen
+    blen, btype = struct.unpack_from("<I4s", raw, boff)
+    if btype != b"BIN\x00":
+        raise ValueError("Missing BIN chunk")
+    old_bin = raw[boff + 8 : boff + 8 + blen]
+
+    nodes = gltf.get("nodes", [])
+    node_idx_by_name = {n.get("name"): i for i, n in enumerate(nodes)}
+    required_bones = ("ward_root", "core_pulse", "ring_outer", "ring_mid", "ring_inner", "top_crown_gear", "bottom_pendulum")
+    for b in required_bones:
+        if b not in node_idx_by_name:
+            raise ValueError(f"Ward GLB missing expected bone node {b!r}")
+
+    # Preserve only non-animation accessors and bufferViews (mesh + skin)
+    used_acc: set[int] = set()
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            for idx in prim.get("attributes", {}).values():
+                used_acc.add(int(idx))
+            if "indices" in prim:
+                used_acc.add(int(prim["indices"]))
+    for skin in gltf.get("skins", []):
+        if "inverseBindMatrices" in skin:
+            used_acc.add(int(skin["inverseBindMatrices"]))
+
+    old_accessors = gltf["accessors"]
+    old_bvs = gltf["bufferViews"]
+    keep_acc_count = (max(used_acc) + 1) if used_acc else 0
+    new_accessors = [dict(old_accessors[i]) for i in range(keep_acc_count)]
+    keep_bv_indices = sorted({int(acc["bufferView"]) for acc in new_accessors if "bufferView" in acc})
+    bv_remap = {old_i: new_i for new_i, old_i in enumerate(keep_bv_indices)}
+
+    def pad4(b: bytes, pad_char: bytes = b"\x00") -> bytes:
+        rem = len(b) % 4
+        return b if rem == 0 else b + pad_char * (4 - rem)
+
+    bin_parts: list[bytes] = []
+    new_bvs: list[dict[str, Any]] = []
+    cur_off = 0
+    for old_i in keep_bv_indices:
+        bv = dict(old_bvs[old_i])
+        src_off = int(bv.get("byteOffset", 0))
+        src_len = int(bv["byteLength"])
+        chunk = pad4(old_bin[src_off : src_off + src_len])
+        bv["byteOffset"] = cur_off
+        bv["byteLength"] = src_len
+        new_bvs.append(bv)
+        bin_parts.append(chunk)
+        cur_off += len(chunk)
+    for acc in new_accessors:
+        if "bufferView" in acc:
+            acc["bufferView"] = bv_remap[int(acc["bufferView"])]
+
+    def add_scalar_track(times: list[float]) -> int:
+        nonlocal cur_off
+        t_bytes = pad4(struct.pack(f"<{len(times)}f", *times))
+        bv_idx = len(new_bvs)
+        new_bvs.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(times) * 4})
+        bin_parts.append(t_bytes)
+        cur_off += len(t_bytes)
+        acc_idx = len(new_accessors)
+        new_accessors.append({
+            "bufferView": bv_idx,
+            "componentType": 5126,
+            "count": len(times),
+            "type": "SCALAR",
+            "min": [min(times)],
+            "max": [max(times)],
+        })
+        return acc_idx
+
+    def add_vec3_track(vals: list[tuple[float, float, float]]) -> int:
+        nonlocal cur_off
+        flat = [c for v in vals for c in v]
+        v_bytes = pad4(struct.pack(f"<{len(flat)}f", *flat))
+        bv_idx = len(new_bvs)
+        new_bvs.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(flat) * 4})
+        bin_parts.append(v_bytes)
+        cur_off += len(v_bytes)
+        acc_idx = len(new_accessors)
+        new_accessors.append({
+            "bufferView": bv_idx,
+            "componentType": 5126,
+            "count": len(vals),
+            "type": "VEC3",
+        })
+        return acc_idx
+
+    def add_quat_track(euler_deg_samples: list[tuple[float, float, float]]) -> int:
+        nonlocal cur_off
+        quats: list[tuple[float, float, float, float]] = []
+        prev_q: tuple[float, float, float, float] | None = None
+        for rx, ry, rz in euler_deg_samples:
+            q = _euler_xyz_deg_to_quat(rx, ry, rz)
+            if prev_q is not None and sum(a * b for a, b in zip(prev_q, q)) < 0.0:
+                q = (-q[0], -q[1], -q[2], -q[3])
+            prev_q = q
+            quats.append(q)
+        flat = [c for q in quats for c in q]
+        q_bytes = pad4(struct.pack(f"<{len(flat)}f", *flat))
+        bv_idx = len(new_bvs)
+        new_bvs.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(flat) * 4})
+        bin_parts.append(q_bytes)
+        cur_off += len(q_bytes)
+        acc_idx = len(new_accessors)
+        new_accessors.append({
+            "bufferView": bv_idx,
+            "componentType": 5126,
+            "count": len(quats),
+            "type": "VEC4",
+        })
+        return acc_idx
+
+    def build_clip(name: str, duration: float, n_frames: int, sampler_fn) -> dict[str, Any]:
+        times = [round(duration * i / (n_frames - 1), 5) for i in range(n_frames)]
+        t_acc = add_scalar_track(times)
+        per_bone: dict[str, dict[str, list[Any]]] = {}
+        for i in range(n_frames):
+            u = i / (n_frames - 1)
+            frame_data = sampler_fn(u)
+            for bname, props in frame_data.items():
+                bdict = per_bone.setdefault(bname, {})
+                for path, val in props.items():
+                    bdict.setdefault(path, []).append(val)
+        samplers: list[dict[str, Any]] = []
+        channels: list[dict[str, Any]] = []
+        for bname, props in per_bone.items():
+            n_idx = node_idx_by_name[bname]
+            for path, vals in props.items():
+                if path == "rotation":
+                    out_acc = add_quat_track(vals)
+                else:
+                    out_acc = add_vec3_track(vals)
+                s_idx = len(samplers)
+                samplers.append({"input": t_acc, "interpolation": "LINEAR", "output": out_acc})
+                channels.append({"sampler": s_idx, "target": {"node": n_idx, "path": path}})
+        return {"name": name, "samplers": samplers, "channels": channels}
+
+    tau = 2.0 * math.pi
+
+    # 1. ACT_DOTA_IDLE: calm hover & steady differential gimbal rotation
+    clip_idle = build_clip("ACT_DOTA_IDLE", 2.4, 25, lambda u: {
+        "ward_root": {"translation": (0.0, 0.0, 0.0), "rotation": (0.0, 0.0, 0.0)},
+        "core_pulse": {"translation": (0.0, 1.30 + 0.035 * math.sin(tau * u), 0.0), "scale": (1.0, 1.0, 1.0)},
+        "ring_outer": {"rotation": (0.0, 360.0 * u, 0.0)},
+        "ring_mid": {"rotation": (-360.0 * u, 0.0, 0.0)},
+        "ring_inner": {"rotation": (0.0, 0.0, 360.0 * u)},
+        "top_crown_gear": {"translation": (0.0, 0.23, 0.0), "rotation": (0.0, 360.0 * u, 0.0)},
+        "bottom_pendulum": {"rotation": (0.0, -360.0 * u, 0.0)},
+    })
+
+    # 2. ACT_DOTA_RUN: 18 deg forward lean, energetic bob & 2x gyro spin
+    clip_run = build_clip("ACT_DOTA_RUN", 1.2, 25, lambda u: {
+        "ward_root": {
+            "translation": (0.0, 0.06 * math.sin(2.0 * tau * u), 0.04 * math.sin(tau * u)),
+            "rotation": (18.0 + 3.0 * math.sin(2.0 * tau * u), 0.0, 6.0 * math.sin(tau * u)),
+        },
+        "core_pulse": {"translation": (0.0, 1.30 + 0.075 * math.sin(2.0 * tau * u), 0.0)},
+        "ring_outer": {"rotation": (8.0 * math.sin(tau * u), 720.0 * u, 0.0)},
+        "ring_mid": {"rotation": (-720.0 * u, 0.0, 10.0 * math.cos(tau * u))},
+        "ring_inner": {"rotation": (0.0, 0.0, 720.0 * u)},
+        "top_crown_gear": {"rotation": (0.0, 720.0 * u, 0.0)},
+        "bottom_pendulum": {"rotation": (-14.0, -720.0 * u, 0.0)},
+    })
+
+    # 3. ACT_DOTA_LOADOUT: heroic charge-up lift, flared ring precession & core pulse
+    clip_loadout = build_clip("ACT_DOTA_LOADOUT", 2.0, 25, lambda u: {
+        "ward_root": {
+            "translation": (0.0, 0.05 * math.sin(math.pi * u), 0.0),
+            "rotation": (-9.0 * math.sin(math.pi * u), 18.0 * math.sin(tau * u), 0.0),
+        },
+        "core_pulse": {
+            "translation": (0.0, 1.30 + 0.10 * math.sin(math.pi * u), 0.0),
+            "scale": (1.0 + 0.09 * math.sin(tau * u),) * 3,
+        },
+        "ring_outer": {"rotation": (28.0 * math.sin(tau * u), 360.0 * u, 14.0 * math.sin(tau * u))},
+        "ring_mid": {"rotation": (360.0 * u, 0.0, -34.0 * math.sin(tau * u))},
+        "ring_inner": {"rotation": (0.0, 42.0 * math.sin(tau * u), -720.0 * u)},
+        "top_crown_gear": {"translation": (0.0, 0.23 + 0.045 * math.sin(math.pi * u), 0.0), "rotation": (0.0, 540.0 * u, 0.0)},
+        "bottom_pendulum": {"rotation": (0.0, -540.0 * u, 12.0 * math.sin(tau * u))},
+    })
+
+    # 4. ACT_DOTA_SPAWN: spiral rise from ground into full deployment
+    def _spawn_frame(u: float) -> dict[str, Any]:
+        ease = 1.0 - (1.0 - u) ** 3
+        overshoot = 0.08 * math.sin(math.pi * u) * (u ** 2)
+        y_root = -1.12 * (1.0 - ease) + overshoot
+        sc = 0.28 + 0.72 * ease
+        return {
+            "ward_root": {
+                "translation": (0.0, y_root, 0.0),
+                "rotation": (0.0, 540.0 * ease, 0.0),
+                "scale": (sc, sc, sc),
+            },
+            "core_pulse": {"translation": (0.0, 1.30, 0.0)},
+            "ring_outer": {"rotation": (35.0 * (1.0 - ease), 720.0 * ease, 0.0)},
+            "ring_mid": {"rotation": (-540.0 * ease, 0.0, 40.0 * (1.0 - ease))},
+            "ring_inner": {"rotation": (0.0, 0.0, 900.0 * ease)},
+            "top_crown_gear": {"rotation": (0.0, 720.0 * ease, 0.0)},
+            "bottom_pendulum": {"rotation": (0.0, -720.0 * ease, 0.0)},
+        }
+
+    clip_spawn = build_clip("ACT_DOTA_SPAWN", 1.4, 25, _spawn_frame)
+
+    # 5. ACT_DOTA_CAPTURE: high-frequency core pulse + reverse rapid triple-ring overdrive
+    clip_capture = build_clip("ACT_DOTA_CAPTURE", 1.6, 25, lambda u: {
+        "ward_root": {
+            "translation": (0.0, 0.04 * math.sin(4.0 * tau * u), 0.0),
+            "rotation": (5.0 * math.sin(4.0 * tau * u), 0.0, 5.0 * math.cos(4.0 * tau * u)),
+        },
+        "core_pulse": {
+            "translation": (0.0, 1.30 + 0.045 * math.sin(4.0 * tau * u), 0.0),
+            "scale": (1.0 + 0.14 * math.sin(4.0 * tau * u),) * 3,
+        },
+        "ring_outer": {"rotation": (0.0, -720.0 * u, 16.0 * math.sin(2.0 * tau * u))},
+        "ring_mid": {"rotation": (1080.0 * u, 0.0, 0.0)},
+        "ring_inner": {"rotation": (0.0, 0.0, -1080.0 * u)},
+        "top_crown_gear": {"rotation": (0.0, -1080.0 * u, 0.0)},
+        "bottom_pendulum": {"rotation": (0.0, 1080.0 * u, 0.0)},
+    })
+
+    # 6. ACT_DOTA_DIE: sideways collapse, sink & spin-down halt
+    def _die_frame(u: float) -> dict[str, Any]:
+        ease_in = u * u
+        spin_decay = u * (2.0 - u)
+        sc = 1.0 - 0.28 * ease_in
+        return {
+            "ward_root": {
+                "translation": (0.14 * ease_in, -0.92 * ease_in, 0.0),
+                "rotation": (28.0 * ease_in, -45.0 * spin_decay, 64.0 * ease_in),
+            },
+            "core_pulse": {
+                "translation": (0.0, 1.30 - 0.22 * ease_in, 0.0),
+                "scale": (sc, sc, sc),
+            },
+            "ring_outer": {"rotation": (18.0 * ease_in, 120.0 * spin_decay, 0.0)},
+            "ring_mid": {"rotation": (-95.0 * spin_decay, 0.0, 24.0 * ease_in)},
+            "ring_inner": {"rotation": (0.0, 0.0, 140.0 * spin_decay)},
+            "top_crown_gear": {"rotation": (0.0, 80.0 * spin_decay, 0.0)},
+            "bottom_pendulum": {"rotation": (0.0, -60.0 * spin_decay, 0.0)},
+        }
+
+    clip_die = build_clip("ACT_DOTA_DIE", 1.5, 25, _die_frame)
+
+    gltf["animations"] = [clip_idle, clip_run, clip_loadout, clip_spawn, clip_capture, clip_die]
+    gltf["bufferViews"] = new_bvs
+    gltf["accessors"] = new_accessors
+    bin_chunk = b"".join(bin_parts)
+    gltf["buffers"] = [{"byteLength": len(bin_chunk)}]
+
+    json_bytes = pad4(json.dumps(gltf, separators=(",", ":")).encode("utf-8"), b" ")
+    new_total = 12 + 8 + len(json_bytes) + 8 + len(bin_chunk)
+    with target.open("wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, new_total))
+        f.write(struct.pack("<I4s", len(json_bytes), b"JSON"))
+        f.write(json_bytes)
+        f.write(struct.pack("<I4s", len(bin_chunk), b"BIN\x00"))
+        f.write(bin_chunk)
+
+    size_kb = round(target.stat().st_size / 1024.0, 1)
+    print(f"Upgraded {target.name}: 6 distinct animation clips, size={size_kb} KB")
+    return {"path": f"models/{target.name}", "size_kb": size_kb, "clips": [c["name"] for c in gltf["animations"]]}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sync & validate Clockwork Furnace QA workbench data.")
     parser.add_argument(
@@ -1781,9 +2063,12 @@ def main() -> int:
         default=None,
         help="Optional path to official Dota 2 Juggernaut animation .glb (auto-retargeted to 52 bones via build_jugg_official_anims if raw Source2Viewer output).",
     )
+    parser.add_argument("--upgrade-ward-anims", action="store_true", help="Upgrade 06_ward_lod0.glb with 6 distinct animation clips (preserving mesh/skin).")
     parser.add_argument("--validate-only", action="store_true", help="Only validate existing workbench outputs.")
     args = parser.parse_args()
 
+    if args.upgrade_ward_anims:
+        upgrade_ward_glb_distinct_animations()
     if not args.validate_only:
         sync(args.workspace_root, base_fbx=args.base_fbx, hero_anim_glb=args.hero_anim_glb)
     return validate()

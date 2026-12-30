@@ -21,6 +21,29 @@ const CATEGORY_LABELS = {
   status: "状态与受击",
 };
 
+// Built-in metadata for the 17 official Dota 2 Juggernaut clips so UI renders immediately on boot
+const BUILTIN_HERO_ANIM_META = [
+  { id: "idle", label: "Idle · 待机", category: "locomotion", duration_sec: 1.5, fps: 30, keyframes: 46 },
+  { id: "idle_rare", label: "Idle Rare · 稀有待机", category: "locomotion", duration_sec: 4.5, fps: 30, keyframes: 136 },
+  { id: "idle_injured", label: "Idle Injured · 重伤待机", category: "status", duration_sec: 1.6667, fps: 30, keyframes: 51 },
+  { id: "run", label: "Run · 奔跑", category: "locomotion", duration_sec: 0.7333, fps: 30, keyframes: 23 },
+  { id: "run_haste", label: "Run Haste · 极速冲刺", category: "locomotion", duration_sec: 0.6, fps: 30, keyframes: 19 },
+  { id: "run_injured", label: "Run Injured · 重伤奔跑", category: "status", duration_sec: 0.8, fps: 30, keyframes: 25 },
+  { id: "attack", label: "Attack 1 · 普攻劈砍", category: "combat", duration_sec: 1.0, fps: 30, keyframes: 31 },
+  { id: "attack2", label: "Attack 2 · 反手斩击", category: "combat", duration_sec: 1.0, fps: 30, keyframes: 31 },
+  { id: "attack_crit", label: "Attack Crit · 暴击重斩", category: "combat", duration_sec: 1.0, fps: 30, keyframes: 31 },
+  { id: "blade_fury", label: "Blade Fury · 剑刃风暴", category: "ability", duration_sec: 0.6, fps: 30, keyframes: 19 },
+  { id: "omnislash", label: "Omnislash · 无敌斩", category: "ability", duration_sec: 0.3, fps: 30, keyframes: 10 },
+  { id: "loadout", label: "Loadout · 展示待机", category: "showcase", duration_sec: 1.5, fps: 30, keyframes: 46 },
+  { id: "spawn", label: "Spawn · 登场亮相", category: "showcase", duration_sec: 1.5, fps: 30, keyframes: 46 },
+  { id: "victory", label: "Victory · 胜利动作", category: "showcase", duration_sec: 4.5, fps: 30, keyframes: 136 },
+  { id: "taunt", label: "Taunt · 嘲讽", category: "showcase", duration_sec: 1.4667, fps: 30, keyframes: 45 },
+  { id: "idle_spin_sword", label: "Spin Sword · 耍剑待机", category: "showcase", duration_sec: 2.0, fps: 30, keyframes: 61 },
+  { id: "death", label: "Death · 阵亡倒地", category: "status", duration_sec: 3.1, fps: 30, keyframes: 94 },
+];
+
+const WEAPON_MOUNT_BONES = new Set(["sword_1", "sword_2"]);
+
 function normalizeBoneKey(rawTrackNode) {
   let name = String(rawTrackNode || "").trim();
   // Strip common prefixes from Source 2 Viewer / Blender / Maya / FBX exports
@@ -37,7 +60,7 @@ class Workbench3DViewer {
     this.assetVersion =
       window.__WORKBENCH_ASSET_VER__ ||
       document.querySelector('meta[name="workbench-asset-version"]')?.content ||
-      "20261230r5";
+      "20261230r6";
 
     this.hudEl = document.getElementById("viewer3d-hud");
     this.loadingEl = document.getElementById("viewer3d-loading");
@@ -46,6 +69,7 @@ class Workbench3DViewer {
     this.animSelectEl = document.getElementById("v3d-anim-select");
     this.timelineEl = document.getElementById("v3d-timeline");
     this.timeReadoutEl = document.getElementById("v3d-time-readout");
+    this.wardTimeReadoutEl = document.getElementById("v3d-ward-time-readout");
     this.isScrubbing = false;
     this.scrubAtEnd = false;
 
@@ -65,15 +89,16 @@ class Workbench3DViewer {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
+    // Slightly pulled-back and elevated default framing so overhead slashes & taunt blade tips never clip
     this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.05, 40);
-    this.camera.position.set(1.75, 1.44, 2.75);
+    this.camera.position.set(2.05, 1.56, 3.35);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
-    this.controls.target.set(0.28, 0.96, 0);
+    this.controls.target.set(0.22, 1.04, 0);
     this.controls.minDistance = 0.45;
-    this.controls.maxDistance = 8.0;
+    this.controls.maxDistance = 8.5;
     this.controls.maxPolarAngle = Math.PI * 0.54;
 
     this._setupLightsAndStage();
@@ -91,6 +116,12 @@ class Workbench3DViewer {
     this.wardGroup.position.set(0.86, 0, 0.08);
     this.scene.add(this.wardGroup);
 
+    // Single-run idempotency lock for loadFromStatus to prevent duplicate static heroRoot stacking
+    this._loadInFlight = false;
+    this._loadedSignature = null;
+    this.heroAnimPackReady = false;
+    this.pendingHeroClip = null;
+
     // Hero official 52-bone skeleton + real AnimationMixer + SkeletonHelper
     this.heroRoot = null;
     this.masterSkeleton = null;
@@ -105,6 +136,10 @@ class Workbench3DViewer {
     this.heroClipMetaById = new Map(); // clipId -> manifest item
     this.heroActiveAction = null;
 
+    for (const item of BUILTIN_HERO_ANIM_META) {
+      this.heroClipMetaById.set(item.id, item);
+    }
+
     // Ward real 8-bone skeleton + real AnimationMixer (6 baked FBX clips)
     this.wardRoot = null;
     this.wardMixer = null;
@@ -115,8 +150,8 @@ class Workbench3DViewer {
     this.slotEntries = new Map(); // slot_id -> { mesh, wireMesh, meta, visible }
 
     this.state = {
-      heroAnim: "bind",
-      heroAnimSource: "官方绑定原姿 (Bind Pose)",
+      heroAnim: "idle",
+      heroAnimSource: "官方动作包加载中...",
       wardAnim: "ACT_DOTA_IDLE",
       playing: true,
       speed: 1.0,
@@ -131,11 +166,19 @@ class Workbench3DViewer {
 
     this._resize();
     window.addEventListener("resize", () => this._resize());
+    if (typeof ResizeObserver !== "undefined") {
+      this._resizeObserver = new ResizeObserver(() => this._resize());
+      this._resizeObserver.observe(this.canvasWrap);
+    }
     window.addEventListener("workbench:data-ready", (ev) => this.loadFromStatus(ev.detail));
     window.addEventListener("workbench:select3d", (ev) => this.focusOnSlot(ev.detail.slotId));
 
     this._wireUi();
     this._wireAnimImport();
+    // Immediately render all 17 hero actions on boot so users can click before GLBs finish downloading
+    this._renderHeroAnimBar();
+    this._updateAnimMetaUi();
+    this._syncWardTimelineUi();
     this._animate();
 
     if (window.__WORKBENCH_DATA__) {
@@ -202,6 +245,24 @@ class Workbench3DViewer {
     return `${url}${sep}v=${encodeURIComponent(this.assetVersion)}`;
   }
 
+  _setNotice(text, { isError = false, retryFn = null } = {}) {
+    if (!this.noticeEl) return;
+    this.noticeEl.classList.toggle("is-error", Boolean(isError));
+    const frag = document.createDocumentFragment();
+    const span = document.createElement("span");
+    span.textContent = text;
+    frag.appendChild(span);
+    if (typeof retryFn === "function") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "v3d-btn v3d-retry-btn";
+      btn.textContent = "↻ 重试加载动作包";
+      btn.addEventListener("click", () => retryFn());
+      frag.appendChild(btn);
+    }
+    this.noticeEl.replaceChildren(frag);
+  }
+
   _resize() {
     const w = this.canvasWrap.clientWidth || 800;
     const h = this.canvasWrap.clientHeight || 500;
@@ -242,9 +303,34 @@ class Workbench3DViewer {
       btn.addEventListener("click", () => this._setPlaybackSpeed(parseFloat(btn.dataset.speed)));
     });
 
+    // Bind both change and input on select for desktop + mobile Safari/Chrome reliability
     if (this.animSelectEl) {
-      this.animSelectEl.addEventListener("change", () => {
-        this.playHeroClip(this.animSelectEl.value);
+      const onSelectAnim = () => {
+        const val = this.animSelectEl.value;
+        if (val && (val !== this.state.heroAnim || !this.heroAnimPackReady)) {
+          this.playHeroClip(val);
+        }
+      };
+      this.animSelectEl.addEventListener("change", onSelectAnim);
+      this.animSelectEl.addEventListener("input", onSelectAnim);
+    }
+
+    // Parent-level event delegation for hero & ward animation bars so DOM re-renders never drop listeners
+    const heroAnimBar = document.getElementById("v3d-anim-bar");
+    if (heroAnimBar) {
+      heroAnimBar.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-hero-anim]");
+        if (!btn || !heroAnimBar.contains(btn)) return;
+        this.playHeroClip(btn.dataset.heroAnim);
+      });
+    }
+
+    const wardAnimBar = document.getElementById("v3d-ward-anim-bar");
+    if (wardAnimBar) {
+      wardAnimBar.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-ward-anim]");
+        if (!btn || !wardAnimBar.contains(btn)) return;
+        this.playWardClip(btn.dataset.wardAnim);
       });
     }
 
@@ -263,6 +349,9 @@ class Workbench3DViewer {
         const targetTime = atEnd ? Math.max(0, dur - 1e-4) : clampedNorm * dur;
         this.heroActiveAction.time = targetTime;
         this.heroMixer.update(0);
+        if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
+        if (this.masterSkeleton) this.masterSkeleton.update();
+        this.renderer.render(this.scene, this.camera);
         this._syncTimelineUi();
       };
       this.timelineEl.addEventListener("pointerdown", () => {
@@ -386,7 +475,7 @@ class Workbench3DViewer {
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
     const url = URL.createObjectURL(file);
     try {
-      if (this.noticeEl) this.noticeEl.textContent = `正在解析官方动作文件 ${file.name} ...`;
+      this._setNotice(`正在解析官方动作文件 ${file.name} ...`);
       let rawClips = [];
       if (ext === "glb" || ext === "gltf") {
         const gltf = await this.gltfLoader.loadAsync(url);
@@ -400,14 +489,16 @@ class Workbench3DViewer {
 
       this.heroAnimManifest = null;
       this.heroClipMetaById.clear();
+      this.pendingHeroClip = null;
       const loadedCount = this._bindOfficialHeroClips(rawClips, file.name);
       if (loadedCount === 0) {
-        if (this.noticeEl) {
-          this.noticeEl.textContent = `未在 ${file.name} 中找到与主宰 52 骨（root / spine1 / bicep_R 等）匹配的真实动画轨道。请确认导出时勾选了 Animations。`;
-        }
+        this._setNotice(
+          `未在 ${file.name} 中找到与主宰 52 骨（root / spine1 / bicep_R 等）匹配的真实动画轨道。请确认导出时勾选了 Animations。`,
+          { isError: true }
+        );
       }
     } catch (err) {
-      if (this.noticeEl) this.noticeEl.textContent = `官方动作导入失败: ${err.message}`;
+      this._setNotice(`官方动作导入失败: ${err.message}`, { isError: true });
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -434,16 +525,41 @@ class Workbench3DViewer {
 
         const cloned = track.clone();
         cloned.name = `${targetBone.name}.${prop}`;
-        if (prop === "position" && targetBone.name === "root") {
+
+        if (prop === "position") {
+          const restPos = this.restPose[targetBone.name]?.pos;
+          const restLen = restPos ? restPos.length() : 0;
           let maxAbs = 0;
           for (let i = 0; i < cloned.values.length; i++) {
             const v = Math.abs(cloned.values[i]);
             if (v > maxAbs) maxAbs = v;
           }
-          if (maxAbs > 15.0) {
+
+          if (WEAPON_MOUNT_BONES.has(targetBone.name)) {
+            // Guardrail: strip abnormal cm-scale or palm-detaching translation tracks on sword_1/sword_2
+            let maxDrift = 0;
+            if (restPos) {
+              for (let i = 0; i + 2 < cloned.values.length; i += 3) {
+                const dx = cloned.values[i] - restPos.x;
+                const dy = cloned.values[i + 1] - restPos.y;
+                const dz = cloned.values[i + 2] - restPos.z;
+                const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (d > maxDrift) maxDrift = d;
+              }
+            }
+            if (maxAbs > 0.5 || maxDrift > 0.025) {
+              continue;
+            }
+          } else if (targetBone.name === "root") {
+            if (maxAbs > 15.0) {
+              for (let i = 0; i < cloned.values.length; i++) cloned.values[i] *= 0.01;
+            }
+          } else if (restLen < 0.6 && maxAbs > 1.0) {
+            // Auto-convert residual cm-scale child bone translation tracks to meters
             for (let i = 0; i < cloned.values.length; i++) cloned.values[i] *= 0.01;
           }
         }
+
         remappedTracks.push(cloned);
         matchedSet.add(targetBone.name);
       }
@@ -456,20 +572,30 @@ class Workbench3DViewer {
       }
     }
 
+    this.heroAnimPackReady = this.heroClips.size > 0;
     this._renderHeroAnimBar();
 
     if (this.heroClips.size > 0) {
       const names = Array.from(this.heroClips.keys());
-      const preferred =
-        names.find((n) => n === "idle") ||
-        names.find((n) => /idle/i.test(n) && !/rare|injured/i.test(n)) ||
-        names.find((n) => /loadout|run/i.test(n)) ||
-        names[0];
-      this.state.heroAnimSource = `${sourceName} (${matchedBonesTotal}/52 骨匹配)`;
-      this.playHeroClip(preferred);
-      if (this.noticeEl) {
-        this.noticeEl.textContent = `已加载 Dota 2 主宰官方动作包 ${sourceName}：共 ${this.heroClips.size} 条实导动画轨道，命中 ${matchedBonesTotal} / 52 根骨骼，正由 THREE.AnimationMixer 实时驱动底模与 6 槽位。`;
+      let targetClip = null;
+      if (this.pendingHeroClip) {
+        if (this.pendingHeroClip === "bind" || this.heroClips.has(this.pendingHeroClip)) {
+          targetClip = this.pendingHeroClip;
+        }
+        this.pendingHeroClip = null;
       }
+      if (!targetClip) {
+        targetClip =
+          names.find((n) => n === "idle") ||
+          names.find((n) => /idle/i.test(n) && !/rare|injured/i.test(n)) ||
+          names.find((n) => /loadout|run/i.test(n)) ||
+          names[0];
+      }
+      this.state.heroAnimSource = `${sourceName} (${matchedBonesTotal}/52 骨匹配)`;
+      this.playHeroClip(targetClip);
+      this._setNotice(
+        `已加载 Dota 2 主宰官方动作包 ${sourceName}：共 ${this.heroClips.size} 条实导动画轨道，命中 ${matchedBonesTotal} / 52 根骨骼，正由 THREE.AnimationMixer 实时驱动底模与 6 槽位。`
+      );
     }
     this._updateAnimMetaUi();
     return this.heroClips.size;
@@ -481,9 +607,19 @@ class Workbench3DViewer {
     return meta?.label || clipName;
   }
 
+  _getDisplayClipNames() {
+    if (this.heroClips.size > 0) {
+      return Array.from(this.heroClips.keys());
+    }
+    if (this.heroClipMetaById.size > 0) {
+      return Array.from(this.heroClipMetaById.keys());
+    }
+    return BUILTIN_HERO_ANIM_META.map((m) => m.id);
+  }
+
   _renderHeroAnimBar() {
     const animBar = document.getElementById("v3d-anim-bar");
-    const clipNames = Array.from(this.heroClips.keys());
+    const clipNames = this._getDisplayClipNames();
 
     if (this.animSelectEl) {
       const selectFrag = document.createDocumentFragment();
@@ -506,7 +642,7 @@ class Workbench3DViewer {
           for (const { name, meta } of items) {
             const opt = document.createElement("option");
             opt.value = name;
-            const dur = meta ? ` (${meta.duration_sec.toFixed(2)}s)` : "";
+            const dur = meta?.duration_sec ? ` (${Number(meta.duration_sec).toFixed(2)}s)` : "";
             opt.textContent = `${this._getClipLabel(name)}${dur}`;
             grp.appendChild(opt);
           }
@@ -519,14 +655,6 @@ class Workbench3DViewer {
 
     if (!animBar) return;
 
-    if (clipNames.length === 0) {
-      const pill = document.createElement("span");
-      pill.className = "pill pill-muted";
-      pill.textContent = "当前仅官方 Bind Pose（可导入 .glb / .fbx 动作包）";
-      animBar.replaceChildren(pill);
-      return;
-    }
-
     const barFrag = document.createDocumentFragment();
     const createBtn = (animKey, label) => {
       const btn = document.createElement("button");
@@ -534,7 +662,6 @@ class Workbench3DViewer {
       btn.className = `v3d-btn${this.state.heroAnim === animKey ? " active" : ""}`;
       btn.dataset.heroAnim = animKey;
       btn.textContent = label;
-      btn.addEventListener("click", () => this.playHeroClip(animKey));
       return btn;
     };
     barFrag.appendChild(createBtn("bind", "Bind Pose"));
@@ -555,21 +682,21 @@ class Workbench3DViewer {
     const meta = this.heroClipMetaById.get(this.state.heroAnim);
     const activeClip = this.heroClips.get(this.state.heroAnim);
     const boneCount = this.heroAnimManifest?.skeleton_bones || Object.keys(this.bonesByName).length || 52;
-    const totalClips = this.heroClips.size;
+    const totalClips = this.heroClips.size || this.heroClipMetaById.size || BUILTIN_HERO_ANIM_META.length;
 
     if (bonesEl) bonesEl.textContent = `${boneCount} 骨`;
     if (countEl) countEl.textContent = `${totalClips} 条`;
     if (durEl) {
       const dur = meta?.duration_sec ?? activeClip?.duration ?? 0;
-      durEl.textContent = this.state.heroAnim === "bind" ? "静态原姿" : `${dur.toFixed(2)}s`;
+      durEl.textContent = this.state.heroAnim === "bind" ? "静态原姿" : `${Number(dur).toFixed(2)}s`;
     }
     if (fpsEl) {
       const fps = meta?.fps ?? 30.0;
-      fpsEl.textContent = this.state.heroAnim === "bind" ? "--" : `${fps.toFixed(1)} fps`;
+      fpsEl.textContent = this.state.heroAnim === "bind" ? "--" : `${Number(fps).toFixed(1)} fps`;
     }
     if (sizeEl) {
       const kb = this.heroAnimManifest?.glb_size_kb ?? this.data?.hero_anim_pack?.size_kb;
-      sizeEl.textContent = kb ? `${(kb / 1024).toFixed(2)} MB (${kb.toFixed(0)} KB)` : "自定义导入";
+      sizeEl.textContent = kb ? `${(kb / 1024).toFixed(2)} MB (${kb.toFixed(0)} KB)` : "加载中...";
     }
     if (srcEl) {
       srcEl.textContent = this.heroAnimManifest?.source_vpk_asset || this.state.heroAnimSource;
@@ -582,7 +709,8 @@ class Workbench3DViewer {
       this.scrubAtEnd = false;
       this.timelineEl.value = "0";
       this.timelineEl.disabled = true;
-      this.timeReadoutEl.textContent = "Bind Pose · 静态原姿";
+      this.timeReadoutEl.textContent =
+        this.state.heroAnim === "bind" ? "Bind Pose · 静态原姿" : "动作包加载中...";
       return;
     }
     this.timelineEl.disabled = false;
@@ -613,13 +741,50 @@ class Workbench3DViewer {
     this.timeReadoutEl.textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s · F${curFrame}/${totalFrames}`;
   }
 
+  _syncWardTimelineUi() {
+    if (!this.wardTimeReadoutEl) return;
+    if (!this.wardActiveAction || this.state.wardAnim === "bind") {
+      this.wardTimeReadoutEl.textContent = "Bind Pose · 静态原姿";
+      return;
+    }
+    const clip = this.wardActiveAction.getClip();
+    const dur = clip?.duration || 0;
+    const totalFrames = 25;
+    let t = 0;
+    let curFrame = 1;
+    if (dur > 0) {
+      t = ((this.wardActiveAction.time % dur) + dur) % dur;
+      curFrame = Math.min(totalFrames, Math.round((t / dur) * (totalFrames - 1)) + 1);
+    }
+    this.wardTimeReadoutEl.textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s · F${curFrame}/${totalFrames}`;
+  }
+
   playHeroClip(clipName) {
     this.state.heroAnim = clipName;
     this.scrubAtEnd = false;
-    if (this.heroActiveAction) {
-      this.heroActiveAction.stop();
-      this.heroActiveAction = null;
+
+    if (this.animSelectEl && this.animSelectEl.value !== clipName) {
+      this.animSelectEl.value = clipName;
     }
+    document.querySelectorAll("[data-hero-anim]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.heroAnim === clipName);
+    });
+
+    // If user clicks before juggernaut_anims.glb finishes loading, queue pendingHeroClip and notify immediately
+    if (clipName !== "bind" && (!this.heroMixer || !this.heroClips.has(clipName))) {
+      this.pendingHeroClip = clipName;
+      this._setNotice(`正在加载官方动作包并切换至「${this._getClipLabel(clipName)}」...`);
+      this._updateAnimMetaUi();
+      this._syncTimelineUi();
+      this._updateHud();
+      return;
+    }
+
+    this.pendingHeroClip = null;
+    if (this.heroMixer) {
+      this.heroMixer.stopAllAction();
+    }
+    this.heroActiveAction = null;
     this._resetHeroBones();
 
     if (clipName !== "bind" && this.heroMixer && this.heroClips.has(clipName)) {
@@ -632,19 +797,26 @@ class Workbench3DViewer {
         }
       }
       const action = this.heroMixer.clipAction(this.heroClips.get(clipName));
-      action.stop().reset().play();
+      action.enabled = true;
+      action.paused = false;
+      action.setEffectiveTimeScale(1);
+      action.setEffectiveWeight(1);
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.reset().play();
       this.heroActiveAction = action;
-      this.heroMixer.update(0);
+
+      // Flush clock delta and immediately step 1/60s + update skeleton + render so frame 0 switches instantly
+      this.clock.getDelta();
+      this.heroMixer.update(1 / 60);
       if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
+      if (this.masterSkeleton) this.masterSkeleton.update();
+      this.renderer.render(this.scene, this.camera);
+    } else if (this.heroRoot) {
+      this.heroRoot.updateMatrixWorld(true);
+      if (this.masterSkeleton) this.masterSkeleton.update();
+      this.renderer.render(this.scene, this.camera);
     }
 
-    if (this.animSelectEl && this.animSelectEl.value !== clipName) {
-      this.animSelectEl.value = clipName;
-    }
-
-    document.querySelectorAll("[data-hero-anim]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.heroAnim === clipName);
-    });
     this._updateAnimMetaUi();
     this._syncTimelineUi();
     this._updateHud();
@@ -662,7 +834,6 @@ class Workbench3DViewer {
       btn.className = `v3d-btn${this.state.wardAnim === animKey ? " active" : ""}`;
       btn.dataset.wardAnim = animKey;
       btn.textContent = label;
-      btn.addEventListener("click", () => this.playWardClip(animKey));
       return btn;
     };
     for (const name of names) {
@@ -680,15 +851,16 @@ class Workbench3DViewer {
       wardEntry.mesh.visible = true;
       this._syncEquipButtons();
     }
-    if (this.wardActiveAction) {
-      this.wardActiveAction.stop();
-      this.wardActiveAction = null;
+    if (this.wardMixer) {
+      this.wardMixer.stopAllAction();
     }
+    this.wardActiveAction = null;
     if (this.wardRoot) {
       this.wardRoot.traverse((obj) => {
         if (obj.isBone && this.wardRestPose[obj.name]) {
           obj.position.copy(this.wardRestPose[obj.name].pos);
           obj.quaternion.copy(this.wardRestPose[obj.name].quat);
+          obj.scale.copy(this.wardRestPose[obj.name].scale);
         }
       });
     }
@@ -703,24 +875,160 @@ class Workbench3DViewer {
         }
       }
       const action = this.wardMixer.clipAction(this.wardClips.get(clipName));
-      action.stop().reset().play();
+      action.enabled = true;
+      action.paused = false;
+      action.setEffectiveTimeScale(1);
+      action.setEffectiveWeight(1);
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.reset().play();
       this.wardActiveAction = action;
+
+      this.clock.getDelta();
+      this.wardMixer.update(1 / 60);
+      if (this.wardRoot) this.wardRoot.updateMatrixWorld(true);
+      this.renderer.render(this.scene, this.camera);
+    } else if (this.wardRoot) {
+      this.wardRoot.updateMatrixWorld(true);
+      this.renderer.render(this.scene, this.camera);
     }
 
     document.querySelectorAll("[data-ward-anim]").forEach((b) => {
       b.classList.toggle("active", b.dataset.wardAnim === clipName);
     });
+    this._syncWardTimelineUi();
     this._updateHud();
   }
 
-  async loadFromStatus(data) {
-    this.data = data;
-    if (this.loadingEl) this.loadingEl.textContent = "正在加载 Dota 2 主宰底模、52 骨蒙皮与官方动作包...";
+  _clearSceneGroups() {
+    if (this.heroMixer) {
+      this.heroMixer.stopAllAction();
+      this.heroMixer = null;
+    }
+    if (this.wardMixer) {
+      this.wardMixer.stopAllAction();
+      this.wardMixer = null;
+    }
+    if (this.skeletonHelper) {
+      this.scene.remove(this.skeletonHelper);
+      this.skeletonHelper = null;
+    }
+    while (this.heroGroup.children.length > 0) {
+      this.heroGroup.remove(this.heroGroup.children[0]);
+    }
+    while (this.wardGroup.children.length > 0) {
+      this.wardGroup.remove(this.wardGroup.children[0]);
+    }
+    this.heroRoot = null;
+    this.masterSkeleton = null;
+    this.baseMesh = null;
+    this.wardRoot = null;
+    this.heroActiveAction = null;
+    this.wardActiveAction = null;
+    this.bonesByName = {};
+    this.bonesByLower = {};
+    this.restPose = {};
+    this.wardRestPose = {};
+    this.slotEntries.clear();
+    this.wardClips.clear();
+  }
+
+  async _loadOfficialHeroAnimPack(data, prestartedManifestPromise = null, prestartedAnimPromise = null) {
+    if (!data?.hero_anim_pack?.path) {
+      this._renderHeroAnimBar();
+      return;
+    }
+    const manifestPath = data.hero_anim_pack.manifest_path || "data/jugg_animations.json";
+    const manifestPromise =
+      prestartedManifestPromise ||
+      fetch(this._withVer(`./${manifestPath}`), { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+    const animPromise =
+      prestartedAnimPromise ||
+      this.gltfLoader.loadAsync(this._withVer(`./${data.hero_anim_pack.path}`));
 
     try {
-      // 1. Load official Dota 2 Juggernaut base body & establish master 52-bone skeleton
-      if (data.base_model && data.base_model.path) {
-        const baseGltf = await this.gltfLoader.loadAsync(this._withVer(`./${data.base_model.path}`));
+      const [manifestRes, animGltf] = await Promise.all([manifestPromise, animPromise]);
+      if (manifestRes && Array.isArray(manifestRes.animations)) {
+        this.heroAnimManifest = manifestRes;
+        this.heroClipMetaById.clear();
+        for (const item of manifestRes.animations) {
+          this.heroClipMetaById.set(item.id, item);
+        }
+      }
+      this._bindOfficialHeroClips(animGltf.animations || [], data.hero_anim_pack.path);
+    } catch (animErr) {
+      console.warn("Official hero_anim_pack load failed:", animErr);
+      this.heroAnimPackReady = false;
+      this._setNotice(`官方动作包加载失败 (${animErr?.message || "网络异常"})，请检查网络后点击重试。`, {
+        isError: true,
+        retryFn: () => {
+          this._setNotice("正在重新加载官方动作包 models/juggernaut_anims.glb ...");
+          this._loadOfficialHeroAnimPack(data);
+        },
+      });
+      this._renderHeroAnimBar();
+    }
+  }
+
+  async loadFromStatus(data) {
+    if (!data) return;
+    const sig = `${data?.project?.asset_version || ""}|${data?.project?.generated_at_utc || ""}|${data?.hero_anim_pack?.path || ""}`;
+    if (this._loadInFlight || this._loadedSignature === sig) {
+      return;
+    }
+    this._loadInFlight = true;
+    this.data = data;
+
+    if (this.loadingEl) {
+      this.loadingEl.style.display = "grid";
+      this.loadingEl.textContent = "正在并行加载 Dota 2 主宰底模、6 槽位与官方动作包...";
+    }
+
+    try {
+      this._clearSceneGroups();
+
+      // Kick off base model, all 6 slot GLBs, animation manifest, and 1.9 MB anim GLB in parallel!
+      const basePromise =
+        data.base_model && data.base_model.path
+          ? this.gltfLoader.loadAsync(this._withVer(`./${data.base_model.path}`))
+          : Promise.resolve(null);
+
+      const slotPromises = (data.slots || []).map((slot) =>
+        slot.model && slot.model.path
+          ? this.gltfLoader
+              .loadAsync(this._withVer(`./${slot.model.path}`))
+              .then((gltf) => ({ slot, gltf }))
+          : Promise.resolve({ slot, gltf: null })
+      );
+
+      const manifestPath = data.hero_anim_pack?.manifest_path || "data/jugg_animations.json";
+      const manifestPromise = data.hero_anim_pack?.path
+        ? fetch(this._withVer(`./${manifestPath}`), { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : Promise.resolve(null);
+
+      const animPromise = data.hero_anim_pack?.path
+        ? this.gltfLoader.loadAsync(this._withVer(`./${data.hero_anim_pack.path}`))
+        : Promise.resolve(null);
+
+      // Update manifest metadata as soon as JSON resolves (typically <20ms)
+      manifestPromise.then((manifestRes) => {
+        if (manifestRes && Array.isArray(manifestRes.animations)) {
+          this.heroAnimManifest = manifestRes;
+          this.heroClipMetaById.clear();
+          for (const item of manifestRes.animations) {
+            this.heroClipMetaById.set(item.id, item);
+          }
+          this._renderHeroAnimBar();
+          this._updateAnimMetaUi();
+        }
+      });
+
+      // 1. Mount base body & master 52-bone skeleton as soon as basePromise resolves
+      const baseGltf = await basePromise;
+      if (baseGltf) {
         this.heroRoot = baseGltf.scene;
         this.heroGroup.add(this.heroRoot);
         this.heroRoot.updateMatrixWorld(true);
@@ -739,6 +1047,7 @@ class Workbench3DViewer {
             this.restPose[obj.name] = {
               pos: obj.position.clone(),
               quat: obj.quaternion.clone(),
+              scale: obj.scale.clone(),
             };
           }
         });
@@ -754,110 +1063,86 @@ class Workbench3DViewer {
         this._applyBaseMaterial();
       }
 
-      // 2. Load all 6 Clockwork Furnace LoD0 slots in parallel
-      const equipBar = document.getElementById("v3d-equip-bar");
-      await Promise.all(
-        data.slots.map(async (slot) => {
-          if (!slot.model || !slot.model.path) return;
-          const gltf = await this.gltfLoader.loadAsync(this._withVer(`./${slot.model.path}`));
-          let targetMesh = null;
-          gltf.scene.traverse((obj) => {
-            if (obj.isMesh && !targetMesh) targetMesh = obj;
+      // 2. Bind official hero clips in parallel with mounting the 6 slots (never wait for slots first!)
+      const animBindTask = this._loadOfficialHeroAnimPack(data, manifestPromise, animPromise);
+
+      // 3. Mount all 6 Clockwork Furnace LoD0 slots
+      const slotResults = await Promise.all(slotPromises);
+      for (const { slot, gltf } of slotResults) {
+        if (!gltf) continue;
+        let targetMesh = null;
+        gltf.scene.traverse((obj) => {
+          if (obj.isMesh && !targetMesh) targetMesh = obj;
+        });
+        if (!targetMesh) continue;
+
+        targetMesh.castShadow = true;
+        targetMesh.receiveShadow = true;
+        targetMesh.frustumCulled = false;
+
+        let wireMesh = null;
+        if (slot.slot_id === "06_Ability2") {
+          this.wardRoot = gltf.scene;
+          this.wardGroup.add(this.wardRoot);
+          this.wardRoot.traverse((obj) => {
+            if (obj.isBone) {
+              this.wardRestPose[obj.name] = {
+                pos: obj.position.clone(),
+                quat: obj.quaternion.clone(),
+                scale: obj.scale.clone(),
+              };
+            }
           });
-          if (!targetMesh) return;
-
-          targetMesh.castShadow = true;
-          targetMesh.receiveShadow = true;
-          targetMesh.frustumCulled = false;
-
-          let wireMesh = null;
-          if (slot.slot_id === "06_Ability2") {
-            this.wardRoot = gltf.scene;
-            this.wardGroup.add(this.wardRoot);
-            this.wardRoot.traverse((obj) => {
-              if (obj.isBone) {
-                this.wardRestPose[obj.name] = {
-                  pos: obj.position.clone(),
-                  quat: obj.quaternion.clone(),
-                };
-              }
-            });
-            if (targetMesh.isSkinnedMesh && targetMesh.skeleton) {
-              wireMesh = new THREE.SkinnedMesh(
-                targetMesh.geometry,
-                new THREE.MeshBasicMaterial({ color: 0xffd07b, wireframe: true, transparent: true, opacity: 0.42 })
-              );
-              wireMesh.bind(targetMesh.skeleton, new THREE.Matrix4());
-              wireMesh.frustumCulled = false;
-              wireMesh.visible = false;
-              this.wardRoot.add(wireMesh);
-            }
-            if (gltf.animations && gltf.animations.length > 0) {
-              this.wardMixer = new THREE.AnimationMixer(this.wardRoot);
-              for (const clip of gltf.animations) {
-                this.wardClips.set(clip.name, clip);
-              }
-              this._renderWardAnimBar();
-              const defaultWard = this.wardClips.has("ACT_DOTA_IDLE")
-                ? "ACT_DOTA_IDLE"
-                : gltf.animations[0].name;
-              this.playWardClip(defaultWard);
-            }
-          } else {
-            if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
-            if (targetMesh.isSkinnedMesh && this.masterSkeleton) {
-              targetMesh.bind(this.masterSkeleton, new THREE.Matrix4());
-            }
-            this.heroGroup.add(targetMesh);
-
-            if (targetMesh.isSkinnedMesh && this.masterSkeleton) {
-              wireMesh = new THREE.SkinnedMesh(
-                targetMesh.geometry,
-                new THREE.MeshBasicMaterial({ color: 0xffd07b, wireframe: true, transparent: true, opacity: 0.42 })
-              );
-              wireMesh.bind(this.masterSkeleton, new THREE.Matrix4());
-              wireMesh.frustumCulled = false;
-              wireMesh.visible = false;
-              this.heroGroup.add(wireMesh);
-            }
+          if (targetMesh.isSkinnedMesh && targetMesh.skeleton) {
+            wireMesh = new THREE.SkinnedMesh(
+              targetMesh.geometry,
+              new THREE.MeshBasicMaterial({ color: 0xffd07b, wireframe: true, transparent: true, opacity: 0.42 })
+            );
+            wireMesh.bind(targetMesh.skeleton, new THREE.Matrix4());
+            wireMesh.frustumCulled = false;
+            wireMesh.visible = false;
+            this.wardRoot.add(wireMesh);
           }
-
-          this.slotEntries.set(slot.slot_id, {
-            mesh: targetMesh,
-            wireMesh,
-            meta: slot,
-            visible: true,
-          });
-        })
-      );
-
-      // 3. Auto-load bundled official hero animation manifest + GLB pack
-      if (data.hero_anim_pack && data.hero_anim_pack.path) {
-        try {
-          const manifestPath = data.hero_anim_pack.manifest_path || "data/jugg_animations.json";
-          const [manifestRes, animGltf] = await Promise.all([
-            fetch(this._withVer(`./${manifestPath}`), { cache: "no-store" })
-              .then((r) => (r.ok ? r.json() : null))
-              .catch(() => null),
-            this.gltfLoader.loadAsync(this._withVer(`./${data.hero_anim_pack.path}`)),
-          ]);
-          if (manifestRes && Array.isArray(manifestRes.animations)) {
-            this.heroAnimManifest = manifestRes;
-            this.heroClipMetaById.clear();
-            for (const item of manifestRes.animations) {
-              this.heroClipMetaById.set(item.id, item);
+          if (gltf.animations && gltf.animations.length > 0) {
+            this.wardMixer = new THREE.AnimationMixer(this.wardRoot);
+            for (const clip of gltf.animations) {
+              this.wardClips.set(clip.name, clip);
             }
+            this._renderWardAnimBar();
+            const defaultWard = this.wardClips.has("ACT_DOTA_IDLE")
+              ? "ACT_DOTA_IDLE"
+              : gltf.animations[0].name;
+            this.playWardClip(defaultWard);
           }
-          this._bindOfficialHeroClips(animGltf.animations || [], data.hero_anim_pack.path);
-        } catch (animErr) {
-          console.warn("Official hero_anim_pack load failed:", animErr);
-          this._renderHeroAnimBar();
+        } else {
+          if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
+          if (targetMesh.isSkinnedMesh && this.masterSkeleton) {
+            targetMesh.bind(this.masterSkeleton, new THREE.Matrix4());
+          }
+          this.heroGroup.add(targetMesh);
+
+          if (targetMesh.isSkinnedMesh && this.masterSkeleton) {
+            wireMesh = new THREE.SkinnedMesh(
+              targetMesh.geometry,
+              new THREE.MeshBasicMaterial({ color: 0xffd07b, wireframe: true, transparent: true, opacity: 0.42 })
+            );
+            wireMesh.bind(this.masterSkeleton, new THREE.Matrix4());
+            wireMesh.frustumCulled = false;
+            wireMesh.visible = false;
+            this.heroGroup.add(wireMesh);
+          }
         }
-      } else {
-        this._renderHeroAnimBar();
+
+        this.slotEntries.set(slot.slot_id, {
+          mesh: targetMesh,
+          wireMesh,
+          meta: slot,
+          visible: true,
+        });
       }
 
       // Build equip toggle chips
+      const equipBar = document.getElementById("v3d-equip-bar");
       if (equipBar) {
         const frag = document.createDocumentFragment();
         for (const s of data.slots) {
@@ -885,10 +1170,15 @@ class Workbench3DViewer {
       this._applySlotMaterials();
       if (this.loadingEl) this.loadingEl.style.display = "none";
       this._updateHud();
+
+      await animBindTask;
+      this._loadedSignature = sig;
     } catch (err) {
       if (this.loadingEl) {
         this.loadingEl.textContent = `3D 模型加载失败: ${err.message}`;
       }
+    } finally {
+      this._loadInFlight = false;
     }
   }
 
@@ -1033,19 +1323,19 @@ class Workbench3DViewer {
   }
 
   setCameraPreset(preset) {
-    const t = [0, 0.96, 0];
+    const t = [0, 1.04, 0];
     if (preset === "front") {
       this.controls.target.set(...t);
-      this.camera.position.set(0, 1.15, 2.75);
+      this.camera.position.set(0, 1.26, 3.35);
     } else if (preset === "side") {
       this.controls.target.set(...t);
-      this.camera.position.set(2.75, 1.15, 0);
+      this.camera.position.set(3.35, 1.26, 0);
     } else if (preset === "back") {
       this.controls.target.set(...t);
-      this.camera.position.set(0, 1.18, -2.75);
+      this.camera.position.set(0, 1.28, -3.35);
     } else {
-      this.controls.target.set(0.28, 0.96, 0);
-      this.camera.position.set(1.75, 1.44, 2.75);
+      this.controls.target.set(0.22, 1.04, 0);
+      this.camera.position.set(2.05, 1.56, 3.35);
     }
     this.controls.update();
   }
@@ -1085,6 +1375,7 @@ class Workbench3DViewer {
       if (!rest) continue;
       bone.position.copy(rest.pos);
       bone.quaternion.copy(rest.quat);
+      if (rest.scale) bone.scale.copy(rest.scale);
     }
     if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
   }
@@ -1142,7 +1433,10 @@ class Workbench3DViewer {
     }
     return {
       heroAnim: this.state.heroAnim,
+      wardAnim: this.state.wardAnim,
       clipCount: this.heroClips.size,
+      wardClipCount: this.wardClips.size,
+      heroGroupChildren: this.heroGroup.children.length,
       playing: this.state.playing,
       wrist_R: wristR,
       mid_0_R: mid0R,
@@ -1166,6 +1460,7 @@ class Workbench3DViewer {
       }
       if (this.wardMixer && this.wardActiveAction) {
         this.wardMixer.update(step);
+        this._syncWardTimelineUi();
       }
     }
     this.controls.update();
