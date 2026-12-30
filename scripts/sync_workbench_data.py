@@ -226,18 +226,17 @@ SLOT_SPECS = [
         "fallback_bone": "sword_1",
         "boards": [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_05_weapon/03_assembled_clay_zebra_and_2x_macro.jpg", "05_weapon_assembled.webp"),
+            ("Per-Component 3-View Matrix", "docs/relay_audits/cad_clay_05_weapon/02_per_component_3view_clay_matrix.jpg", "05_weapon_3view_matrix.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_05_weapon/01_bom_exploded_clay_wireframe.jpg", "05_weapon_exploded.webp"),
         ],
         "status": "passed",
-        "status_label": "R1 P0 清零 · 标杆精修中",
+        "status_label": "CARBON R3 Approved · 旧工作树已清理",
         "resolved_items": [
-            "三视图等比均值 IoU 达 86.73%（前刃 88.79% / 侧 85.76% / 背 85.63%）",
-            "与 03_Arms 握持安全净空 16.77 mm，零碰撞与 0% UV 重叠",
-            "附带 52 骨 weapon_fx.fbx 刀光通道，Skewness p95 = 0.4323",
+            "CARBON R3 终审通过（725c7041，62/62 全绿），旧工作树已安全清理并保留 05_weapon_lod0.glb（52 骨蒙皮挂载右手握持点）与 3 张 R3 审计图板",
+            "三视图等比 IoU 全线 >= 85.0%（侧 85.16% / 前刃 88.16% / 背脊 85.96%，均值 86.43%），HiPoly→LoD0 包络 p95 = 1.489 mm",
+            "100% 纯四边面（LoD0 2496 / LoD1 1000 tris），Skewness p95 = 0.4231，跨零件穿插 Inter=0 / 刀刃锐角 Knife=0，握持净空 16.22 mm",
         ],
-        "blockers": [
-            "CNC 标杆精修与全套合体挥砍轨迹验算持续推进",
-        ],
+        "blockers": [],
     },
     {
         "slot_id": "06_Ability2",
@@ -273,7 +272,15 @@ QA_GATES = [
     {"id": "G-06", "name": "公开仓防膨胀与隐私", "threshold": "单图 <= 180 KB · GLB <= 450 KB · 零本机路径", "scope": "GitHub Actions CI"},
 ]
 
+APPROVED_OFFLINE_SLOTS = {"06_Ability2", "04_Legs", "05_Weapon"}
+
 EVOLUTION_LOG = [
+    {
+        "date": "2026-12-30",
+        "tag": "SYNC",
+        "title": "05_Weapon CARBON R3 终审通过（725c7041）同步固化 + 旧工作树清理（5 → 4）",
+        "detail": "同步已通过 CARBON R3 终审（62/62 全绿）的 05_Weapon（725c7041，LoD0 2496 / LoD1 1000 tris，三视图 IoU 85.16% / 88.16% / 85.96%，均值 86.43%，Inter=0 / Knife=0）52 骨蒙皮 GLB 与 3 张 R3 审计图板；安全清理 -wt-cad-clay-05-weapon 工作树（5 → 4），三过审槽位（06_Ability2@d6053fe、04_Legs@9c27a63、05_Weapon@725c7041）离线固化保护验证通过。",
+    },
     {
         "date": "2026-12-30",
         "tag": "SYNC",
@@ -1131,12 +1138,15 @@ def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
 
     elif slot_id == "05_Weapon":
         out["bom_count"] = len(raw.get("components_lod0", {})) or 7
-        out["sdk_passed"] = True
-        out["lod0_tris"] = raw.get("lod0", {}).get("triangles")
+        lod0_data = raw.get("lod0", {})
+        inter_cnt = int(lod0_data.get("pairwise_intersections_and_gaps", {}).get("total_edge_tri_intersections", 0))
+        knife_cnt = int(lod0_data.get("knife_edge_dihedrals", {}).get("knife_edge_count", 0))
+        out["sdk_passed"] = (inter_cnt == 0 and knife_cnt == 0)
+        out["lod0_tris"] = lod0_data.get("triangles")
         out["lod1_tris"] = raw.get("lod1", {}).get("triangles")
-        out["quad_ratio_pct"] = raw.get("lod0", {}).get("quad_ratio_pct", 100.0)
-        out["max_pole_valence"] = raw.get("lod0", {}).get("max_pole_valence", 5)
-        out["skewness_p95"] = raw.get("lod0", {}).get("equiangle_skewness_p95")
+        out["quad_ratio_pct"] = lod0_data.get("quad_ratio_pct", 100.0)
+        out["max_pole_valence"] = lod0_data.get("max_pole_valence", 5)
+        out["skewness_p95"] = lod0_data.get("equiangle_skewness_p95")
         siou = raw.get("three_view_silhouette_iou", {})
         to_pct = lambda x: round(x * 100.0, 2) if (x is not None and x <= 1.0) else x
         out["iou"] = {
@@ -1145,9 +1155,16 @@ def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
             "back_or_top": to_pct(siou.get("back_spine")),
             "mean": to_pct(siou.get("mean")),
         }
+        env_p95 = raw.get("hipoly_to_lod0_envelope_fit", {}).get("p95_mm")
+        out["envelope_error_mm"] = env_p95
         clr = raw.get("arms_clearance", {}).get("clearance_x_mm")
-        out["envelope_note"] = f"握持净空 {clr} mm" if clr is not None else "零间隙装配"
-        out["floating_count"] = int(raw.get("lod0", {}).get("loose_verts", 0))
+        if env_p95 is not None and clr is not None:
+            out["envelope_note"] = f"p95 {env_p95} mm · 握持净空 {clr} mm"
+        elif env_p95 is not None:
+            out["envelope_note"] = f"p95 {env_p95} mm (<=2.0)"
+        else:
+            out["envelope_note"] = f"握持净空 {clr} mm" if clr is not None else "零间隙装配"
+        out["floating_count"] = int(lod0_data.get("loose_verts", 0))
 
     elif slot_id == "06_Ability2":
         out["sdk_passed"] = bool(raw.get("sdk_verification", {}).get("passed", True))
@@ -1494,6 +1511,21 @@ def sync(
             total_glb_kb += model_info["size_kb"]
             if norm["lod0_tris"] is None and model_info.get("triangles") is not None:
                 norm["lod0_tris"] = model_info["triangles"]
+
+        # Guardrail: approved slots whose local worktrees have been removed must never be silently cleared or downgraded
+        if not wt_dir.is_dir() and spec["slot_id"] in APPROVED_OFFLINE_SLOTS and prev_slots_by_id:
+            if not prev_slot or git_info["commit"] == "0000000":
+                raise RuntimeError(
+                    f"Offline approved slot {spec['slot_id']} has no local worktree and no prior status.json metadata to preserve."
+                )
+            if model_info is None:
+                raise RuntimeError(
+                    f"Offline approved slot {spec['slot_id']} is missing preserved GLB model {spec['glb_name']}."
+                )
+            if len(previews) < len(spec["boards"]):
+                raise RuntimeError(
+                    f"Offline approved slot {spec['slot_id']} is missing preserved preview boards ({len(previews)}/{len(spec['boards'])})."
+                )
 
         if norm["iou"]["mean"] is not None:
             iou_means.append(norm["iou"]["mean"])

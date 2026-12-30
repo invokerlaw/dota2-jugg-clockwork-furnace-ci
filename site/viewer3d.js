@@ -37,7 +37,7 @@ class Workbench3DViewer {
     this.assetVersion =
       window.__WORKBENCH_ASSET_VER__ ||
       document.querySelector('meta[name="workbench-asset-version"]')?.content ||
-      "20261230r4";
+      "20261230r5";
 
     this.hudEl = document.getElementById("viewer3d-hud");
     this.loadingEl = document.getElementById("viewer3d-loading");

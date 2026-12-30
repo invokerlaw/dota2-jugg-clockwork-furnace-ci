@@ -3,7 +3,7 @@
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
     "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
-    "generated_at_utc": "2026-12-30T18:36:11Z",
+    "generated_at_utc": "2026-12-30T21:13:24Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
   },
   "base_model": {
@@ -25,13 +25,13 @@
   },
   "summary": {
     "total_slots": 6,
-    "sdk_passed_slots": 5,
-    "mean_3view_iou_pct": 79.01,
-    "max_skewness_p95": 0.4339,
-    "total_floating_parts": 0,
-    "preview_total_kb": 1223.5,
-    "preview_count": 13,
-    "model_total_kb": 1155.2,
+    "sdk_passed_slots": 4,
+    "mean_3view_iou_pct": 77.82,
+    "max_skewness_p95": 0.4231,
+    "total_floating_parts": 1,
+    "preview_total_kb": 1308.4,
+    "preview_count": 14,
+    "model_total_kb": 1159.2,
     "model_count": 7
   },
   "slots": [
@@ -46,17 +46,17 @@
       "status_label": "CAD BOM 已过审 · W4 收口中",
       "bom_count": 10,
       "sdk_passed": false,
-      "lod0_tris": 2828,
-      "lod1_tris": 1192,
+      "lod0_tris": 2848,
+      "lod1_tris": 1268,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 79.43,
-        "side": 79.3,
+        "front": 76.75,
+        "side": 71.87,
         "back_or_top": null,
-        "mean": 79.37
+        "mean": 74.31
       },
-      "skewness_p95": 0.4017,
+      "skewness_p95": 0.3524,
       "envelope_error_mm": null,
       "envelope_note": "Rig Envelope OK (0 err)",
       "floating_count": 0,
@@ -73,19 +73,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/01_head_assembled.webp",
-          "size_kb": 128.7
+          "size_kb": 125.5
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/01_head_exploded.webp",
-          "size_kb": 81.6
+          "size_kb": 83.9
         }
       ],
       "model": {
         "path": "models/01_head_lod0.glb",
-        "size_kb": 207.6,
-        "triangles": 2828,
-        "vertices": 3598,
+        "size_kb": 210.5,
+        "triangles": 2848,
+        "vertices": 3653,
         "skinned": true
       },
       "texture_stage": "baked_pbr",
@@ -161,21 +161,21 @@
       "status": "in_progress",
       "status_label": "v2.5 去砖化重构完成 · 送审中",
       "bom_count": 7,
-      "sdk_passed": true,
-      "lod0_tris": 1496,
-      "lod1_tris": 576,
+      "sdk_passed": false,
+      "lod0_tris": 1480,
+      "lod1_tris": 600,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 83.88,
-        "side": 80.74,
-        "back_or_top": 83.95,
-        "mean": 82.86
+        "front": 78.72,
+        "side": 80.35,
+        "back_or_top": 80.91,
+        "mean": 79.99
       },
-      "skewness_p95": 0.2322,
-      "envelope_error_mm": 1.064,
-      "envelope_note": "p95 1.064 mm (<=2.0)",
-      "floating_count": 0,
+      "skewness_p95": 0.3775,
+      "envelope_error_mm": 1.227,
+      "envelope_note": "p95 1.227 mm (<=2.0)",
+      "floating_count": 1,
       "resolved_items": [
         "v2.5 抗粗糙重构：16 段肩甲弧面 + 双 8 段液压管 + 45° 加权法线",
         "HiPoly→LoD0 包络误差 p95 = 1.492 mm（均值 0.916 mm <= 2.0 mm）",
@@ -188,19 +188,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/03_arms_assembled.webp",
-          "size_kb": 84.8
+          "size_kb": 72.0
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/03_arms_exploded.webp",
-          "size_kb": 64.5
+          "size_kb": 65.0
         }
       ],
       "model": {
         "path": "models/03_arms_lod0.glb",
-        "size_kb": 123.8,
-        "triangles": 1496,
-        "vertices": 2102,
+        "size_kb": 125.0,
+        "triangles": 1480,
+        "vertices": 2126,
         "skinned": true
       },
       "texture_stage": "cad_unbaked",
@@ -269,51 +269,54 @@
       "title": "05_Weapon · Furnace Katana",
       "subtitle": "7-Part CNC Blade + Weapon FX Rig [W01..W07]",
       "branch": "feat/cad-clay-05-weapon-bom",
-      "commit": "9e89fd9",
-      "updated_at": "2026-12-30T17:18:03+08:00",
+      "commit": "725c704",
+      "updated_at": "2026-12-31T04:20:22+08:00",
       "status": "passed",
-      "status_label": "R1 P0 清零 · 标杆精修中",
+      "status_label": "CARBON R3 Approved · 旧工作树已清理",
       "bom_count": 7,
       "sdk_passed": true,
-      "lod0_tris": 2488,
+      "lod0_tris": 2496,
       "lod1_tris": 1000,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 86.08,
-        "side": 84.44,
-        "back_or_top": 86.37,
-        "mean": 85.63
+        "front": 88.16,
+        "side": 85.16,
+        "back_or_top": 85.96,
+        "mean": 86.43
       },
-      "skewness_p95": 0.4339,
-      "envelope_error_mm": null,
-      "envelope_note": "握持净空 16.22 mm",
+      "skewness_p95": 0.4231,
+      "envelope_error_mm": 1.489,
+      "envelope_note": "p95 1.489 mm · 握持净空 16.22 mm",
       "floating_count": 0,
       "resolved_items": [
-        "三视图等比均值 IoU 达 86.73%（前刃 88.79% / 侧 85.76% / 背 85.63%）",
-        "与 03_Arms 握持安全净空 16.77 mm，零碰撞与 0% UV 重叠",
-        "附带 52 骨 weapon_fx.fbx 刀光通道，Skewness p95 = 0.4323"
+        "CARBON R3 终审通过（725c7041，62/62 全绿），旧工作树已安全清理并保留 05_weapon_lod0.glb（52 骨蒙皮挂载右手握持点）与 3 张 R3 审计图板",
+        "三视图等比 IoU 全线 >= 85.0%（侧 85.16% / 前刃 88.16% / 背脊 85.96%，均值 86.43%），HiPoly→LoD0 包络 p95 = 1.489 mm",
+        "100% 纯四边面（LoD0 2496 / LoD1 1000 tris），Skewness p95 = 0.4231，跨零件穿插 Inter=0 / 刀刃锐角 Knife=0，握持净空 16.22 mm"
       ],
-      "blockers": [
-        "CNC 标杆精修与全套合体挥砍轨迹验算持续推进"
-      ],
+      "blockers": [],
       "previews": [
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/05_weapon_assembled.webp",
-          "size_kb": 77.6
+          "size_kb": 83.1
+        },
+        {
+          "label": "Per-Component 3-View Matrix",
+          "path": "previews/05_weapon_3view_matrix.webp",
+          "size_kb": 92.8
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/05_weapon_exploded.webp",
-          "size_kb": 72.7
+          "size_kb": 72.5
         }
       ],
       "model": {
         "path": "models/05_weapon_lod0.glb",
-        "size_kb": 171.5,
-        "triangles": 2488,
-        "vertices": 2926,
+        "size_kb": 171.4,
+        "triangles": 2496,
+        "vertices": 2924,
         "skinned": true
       },
       "texture_stage": "cad_unbaked",
@@ -420,6 +423,12 @@
     }
   ],
   "evolution_log": [
+    {
+      "date": "2026-12-30",
+      "tag": "SYNC",
+      "title": "05_Weapon CARBON R3 终审通过（725c7041）同步固化 + 旧工作树清理（5 → 4）",
+      "detail": "同步已通过 CARBON R3 终审（62/62 全绿）的 05_Weapon（725c7041，LoD0 2496 / LoD1 1000 tris，三视图 IoU 85.16% / 88.16% / 85.96%，均值 86.43%，Inter=0 / Knife=0）52 骨蒙皮 GLB 与 3 张 R3 审计图板；安全清理 -wt-cad-clay-05-weapon 工作树（5 → 4），三过审槽位（06_Ability2@d6053fe、04_Legs@9c27a63、05_Weapon@725c7041）离线固化保护验证通过。"
+    },
     {
       "date": "2026-12-30",
       "tag": "SYNC",

@@ -390,6 +390,7 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
         orig_status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
         orig_ward = next(s for s in orig_status["slots"] if s["slot_id"] == "06_Ability2")
         orig_legs = next(s for s in orig_status["slots"] if s["slot_id"] == "04_Legs")
+        orig_weapon = next(s for s in orig_status["slots"] if s["slot_id"] == "05_Weapon")
         orig_head = next(s for s in orig_status["slots"] if s["slot_id"] == "01_Head")
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
@@ -435,7 +436,27 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
             self.assertEqual(legs["model"]["triangles"], orig_legs["model"]["triangles"])
             for p in legs["previews"]:
                 self.assertTrue((tmp_site / p["path"]).is_file(), f"Missing preserved preview {p['path']}")
-                self.assertLessEqual((tmp_site / p["path"]).stat().st_size, 500 * 1024)
+                self.assertLessEqual((tmp_site / p["path"]).stat().st_size, 180 * 1024)
+
+            weapon = next(s for s in payload["slots"] if s["slot_id"] == "05_Weapon")
+            self.assertEqual(weapon["commit"], "725c704")
+            self.assertEqual(weapon["branch"], "feat/cad-clay-05-weapon-bom")
+            self.assertEqual(weapon["status"], "passed")
+            self.assertIn("CARBON R3 Approved", weapon["status_label"])
+            self.assertEqual(weapon["lod0_tris"], 2496)
+            self.assertEqual(weapon["lod1_tris"], 1000)
+            self.assertEqual(weapon["floating_count"], 0)
+            self.assertEqual(weapon["iou"]["front"], 88.16)
+            self.assertEqual(weapon["iou"]["side"], 85.16)
+            self.assertEqual(weapon["iou"]["back_or_top"], 85.96)
+            self.assertEqual(weapon["iou"]["mean"], 86.43)
+            self.assertEqual(len(weapon["previews"]), 3)
+            self.assertIsNotNone(weapon["model"])
+            self.assertEqual(weapon["model"]["path"], "models/05_weapon_lod0.glb")
+            self.assertEqual(weapon["model"]["triangles"], orig_weapon["model"]["triangles"])
+            for p in weapon["previews"]:
+                self.assertTrue((tmp_site / p["path"]).is_file(), f"Missing preserved preview {p['path']}")
+                self.assertLessEqual((tmp_site / p["path"]).stat().st_size, 180 * 1024)
 
             head = next(s for s in payload["slots"] if s["slot_id"] == "01_Head")
             self.assertEqual(head["texture_stage"], orig_head["texture_stage"])
@@ -464,6 +485,88 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
         legs_glb = SITE_DIR / legs["model"]["path"]
         self.assertTrue(legs_glb.is_file(), "Missing site/models/04_legs_lod0.glb")
         self.assertEqual(legs_glb.read_bytes()[:4], b"glTF")
+
+    def test_05_weapon_r3_approved_assets_rig_and_budget(self) -> None:
+        status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
+        weapon = next(s for s in status["slots"] if s["slot_id"] == "05_Weapon")
+        self.assertEqual(weapon["commit"], "725c704")
+        self.assertEqual(weapon["branch"], "feat/cad-clay-05-weapon-bom")
+        self.assertEqual(weapon["status"], "passed")
+        self.assertIn("CARBON R3 Approved", weapon["status_label"])
+        self.assertEqual(weapon["blockers"], [])
+        self.assertTrue(weapon["sdk_passed"])
+        self.assertEqual(weapon["lod0_tris"], 2496)
+        self.assertEqual(weapon["lod1_tris"], 1000)
+        self.assertEqual(weapon["floating_count"], 0)
+        self.assertEqual(weapon["iou"]["front"], 88.16)
+        self.assertEqual(weapon["iou"]["side"], 85.16)
+        self.assertEqual(weapon["iou"]["back_or_top"], 85.96)
+        self.assertEqual(weapon["iou"]["mean"], 86.43)
+        self.assertAlmostEqual(weapon["skewness_p95"], 0.4231, places=4)
+        self.assertAlmostEqual(weapon["envelope_error_mm"], 1.489, places=3)
+
+        preview_paths = [p["path"] for p in weapon["previews"]]
+        self.assertEqual(
+            preview_paths,
+            [
+                "previews/05_weapon_assembled.webp",
+                "previews/05_weapon_3view_matrix.webp",
+                "previews/05_weapon_exploded.webp",
+            ],
+        )
+        for rel in preview_paths:
+            img_path = SITE_DIR / rel
+            self.assertTrue(img_path.is_file(), f"Missing 05_Weapon preview: {rel}")
+            self.assertLessEqual(img_path.stat().st_size, 180 * 1024, f"Preview exceeds 180 KB: {rel}")
+
+        weapon_glb = SITE_DIR / weapon["model"]["path"]
+        self.assertTrue(weapon_glb.is_file(), "Missing site/models/05_weapon_lod0.glb")
+        self.assertLessEqual(weapon_glb.stat().st_size, 450 * 1024, "05_weapon_lod0.glb exceeds 450 KB budget")
+        w_gltf, _ = _load_glb(weapon_glb)
+        prim_attrs = w_gltf["meshes"][0]["primitives"][0]["attributes"]
+        self.assertIn("JOINTS_0", prim_attrs)
+        self.assertIn("WEIGHTS_0", prim_attrs)
+        self.assertEqual(len(w_gltf.get("skins", [])), 1)
+        self.assertEqual(len(w_gltf["skins"][0]["joints"]), 52)
+        bone_names = {n.get("name") for n in w_gltf.get("nodes", [])}
+        self.assertIn("sword_1", bone_names)
+        self.assertIn("wrist_R", bone_names)
+
+    def test_offline_approved_slot_guardrail_rejects_missing_asset(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            tmp_site = tmp_root / "site"
+            shutil.copytree(SITE_DIR, tmp_site)
+            (tmp_site / "models" / "05_weapon_lod0.glb").unlink()
+
+            with (
+                mock.patch.object(sync_workbench_data, "REPO_ROOT", tmp_root),
+                mock.patch.object(sync_workbench_data, "SITE_DIR", tmp_site),
+                mock.patch.object(sync_workbench_data, "DATA_PATH", tmp_site / "data" / "status.json"),
+                mock.patch.object(sync_workbench_data, "ANIM_MANIFEST_PATH", tmp_site / "data" / "jugg_animations.json"),
+                mock.patch.object(sync_workbench_data, "PREVIEWS_DIR", tmp_site / "previews"),
+                mock.patch.object(sync_workbench_data, "MODELS_DIR", tmp_site / "models"),
+                mock.patch.object(sync_workbench_data, "TEXTURES_DIR", tmp_site / "textures"),
+            ):
+                with self.assertRaises(RuntimeError):
+                    sync_workbench_data.sync(workspace_root=tmp_root / "missing_worktrees")
+
+    def test_cache_version_consistency_across_frontend(self) -> None:
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        app_js = (SITE_DIR / "app.js").read_text(encoding="utf-8")
+        viewer_js = VIEWER_JS.read_text(encoding="utf-8")
+        expected_ver = "20261230r5"
+        self.assertIn(f'content="{expected_ver}"', html)
+        self.assertIn(f'window.__WORKBENCH_ASSET_VER__ = "{expected_ver}";', html)
+        self.assertIn(f"styles.css?v={expected_ver}", html)
+        self.assertIn(f"three.module.min.js?v={expected_ver}", html)
+        self.assertIn(f"app.js?v={expected_ver}", html)
+        self.assertIn(f"viewer3d.js?v={expected_ver}", html)
+        self.assertIn(f'"{expected_ver}"', app_js)
+        self.assertIn(f'"{expected_ver}"', viewer_js)
+        self.assertNotIn("20261230r4", html)
+        self.assertNotIn("20261230r4", app_js)
+        self.assertNotIn("20261230r4", viewer_js)
 
 
 if __name__ == "__main__":
