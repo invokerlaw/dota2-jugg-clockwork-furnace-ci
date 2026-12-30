@@ -154,16 +154,15 @@ SLOT_SPECS = [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_02_back/03_assembled_clay_zebra_and_2x_macro.jpg", "02_back_assembled.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_02_back/01_bom_exploded_clay_wireframe.jpg", "02_back_exploded.webp"),
         ],
-        "status": "blocked",
-        "status_label": "R3 门禁返工待重建",
+        "status": "in_progress",
+        "status_label": "v2.6 白模重建完成 · 送审中",
         "resolved_items": [
-            "与 01_Head 护喉间隙 >= 5.47 mm，零相交与零翻转 UV",
-            "三视图等比 IoU 全线 >= 85.0%（前 85.08% / 侧 85.51% / 背 85.11%）",
-            "LoD0 2000 / LoD1 796 tris，100% 纯四边面",
+            "v2.6 抗粗糙重建清零 R3 P0/P1：HiPoly→LoD0 包络 p95 = 1.085 mm（7/7 BOM 全过）",
+            "三视图等比 IoU 全线 >= 85.0%（前 85.25% / 侧 85.05% / 背 85.00%，均值 85.10%）",
+            "LoD0 1980 / LoD1 792 tris，100% 纯四边面，Skewness p95 = 0.3586，护喉净空 5.04 mm",
         ],
         "blockers": [
-            "需按 v2.5 抗粗糙规范执行单零件反掩蔽 Skewness 与壁厚重建",
-            "待并发配额释放后启动下一波次炉体倒角与加权法线升级",
+            "等待 CARBON 复审确认 v2.6 炉体倒角、加权法线与全套合体间隙",
         ],
     },
     {
@@ -206,11 +205,11 @@ SLOT_SPECS = [
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_04_legs/01_bom_exploded_clay_wireframe.jpg", "04_legs_exploded.webp"),
         ],
         "status": "passed",
-        "status_label": "R2 白模门禁通过",
+        "status_label": "全达标 · 三视图 IoU >= 85%",
         "resolved_items": [
-            "真实 3.8–4.2 mm Coons 曲面壁厚，零空气间隙与零隐蔽面",
-            "13 骨骼刚性绑骨与 100% 纯四边面（LoD0 2000 tris）",
-            "Skewness p95 = 0.3633，前/侧/背 IoU 达 84.63% / 77.34% / 79.29%",
+            "三视图等比 IoU 全线 >= 85.0%（前 87.13% / 侧 85.18% / 背 87.97%，均值 86.76%）",
+            "真实 Coons 曲面壁厚 + 13 骨骼刚性绑骨，100% 纯四边面（LoD0 2000 / LoD1 780 tris）",
+            "Skewness p95 = 0.4012，0 凹面、0 非流形边、0 全配对零件穿插",
         ],
         "blockers": [
             "待与 02_Back / 03_Arms 合体后补跑全套 12 姿势下摆碰撞回归",
@@ -255,16 +254,14 @@ SLOT_SPECS = [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_06_ward/03_assembled_clay_zebra_and_2x_macro.jpg", "06_ward_assembled.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_06_ward/01_bom_exploded_clay_wireframe.jpg", "06_ward_exploded.webp"),
         ],
-        "status": "in_progress",
-        "status_label": "R1 P0/P1 修复 · 轮廓待提升",
+        "status": "passed",
+        "status_label": "R3 终审通过 · 旧工作树已清理",
         "resolved_items": [
-            "同轴万向节 36 组 360° 差速旋转零碰撞（球面间隙 5.24–12.69 mm）",
-            "O-Grid 领口拓扑与 4.0 mm 榫卯啮合，双 LoD SDK 0 失败",
-            "Skewness p95 = 0.4034（LoD0）/ 0.4368（LoD1），零凹四边面",
+            "R3 终审通过（d6053fe），旧工作树已安全清理并保留 06_ward_lod0.glb 与预览图",
+            "同轴万向节 36 组 360° 差速旋转零碰撞（球面间隙 >= 5.47 mm），6 轨实导动画完整",
+            "Skewness p95 = 0.4034（LoD0）/ 0.4104（LoD1），零凹四边面，双 LoD SDK 0 失败",
         ],
-        "blockers": [
-            "概念三视图轮廓 IoU 偏低（前 47.59% / 侧 58.07% / 顶 41.13%），需按蓝图比例重调环径",
-        ],
+        "blockers": [],
     },
 ]
 
@@ -278,6 +275,12 @@ QA_GATES = [
 ]
 
 EVOLUTION_LOG = [
+    {
+        "date": "2026-12-30",
+        "tag": "SYNC",
+        "title": "06_Ability2 工作树清理（9 → 8）+ 04_Legs 全达标与 02_Back v2.6 数据同步",
+        "detail": "清理已通过 R3 终审的 06_Ability2 旧工作树并自动保留 06_ward_lod0.glb 与预览图；同步 04_Legs（cfd8a59，三视图 IoU 87.13% / 85.18% / 87.97%）与 02_Back（cf18e02，v2.6 包络 p95 = 1.085 mm，Skewness p95 = 0.3586）最新模型与指标。",
+    },
     {
         "date": "2026-12-30",
         "tag": "3D ANIM",
@@ -1068,8 +1071,15 @@ def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
             "back_or_top": b_v,
             "mean": round(sum(vals) / len(vals), 2) if vals else None,
         }
+        env_p95 = raw.get("hipoly_envelope_audit", {}).get("global_p95_mm")
+        out["envelope_error_mm"] = env_p95
         clr = raw.get("head_26_5deg_gorget_min_clearance_mm")
-        out["envelope_note"] = f"护喉净空 {clr} mm" if clr is not None else "0 相交"
+        if env_p95 is not None and clr is not None:
+            out["envelope_note"] = f"p95 {env_p95} mm · 护喉净空 {clr} mm"
+        elif env_p95 is not None:
+            out["envelope_note"] = f"p95 {env_p95} mm (<=2.0)"
+        else:
+            out["envelope_note"] = f"护喉净空 {clr} mm" if clr is not None else "0 相交"
         out["floating_count"] = int(raw.get("lod0", {}).get("topology", {}).get("loose_verts", 0))
 
     elif slot_id == "03_Arms":
@@ -1292,6 +1302,16 @@ def sync(
         workspace_root / "dota2-jugg-clockwork-furnace" / "dist" / "materials",
     ]
 
+    prev_slots_by_id: dict[str, dict[str, Any]] = {}
+    if DATA_PATH.is_file():
+        try:
+            prev_payload = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+            for ps in prev_payload.get("slots", []):
+                if isinstance(ps, dict) and ps.get("slot_id"):
+                    prev_slots_by_id[str(ps["slot_id"])] = ps
+        except json.JSONDecodeError:
+            pass
+
     slots_payload = []
     total_preview_kb = 0.0
     total_glb_kb = base_model_info["size_kb"] if base_model_info else 0.0
@@ -1302,13 +1322,44 @@ def sync(
 
     for spec in SLOT_SPECS:
         wt_dir = workspace_root / spec["worktree"]
-        git_info = _git_meta(wt_dir) if wt_dir.is_dir() else {"branch": "unknown", "commit": "0000000", "updated_at": ""}
+        prev_slot = prev_slots_by_id.get(spec["slot_id"])
+        if wt_dir.is_dir():
+            git_info = _git_meta(wt_dir)
+        elif prev_slot:
+            git_info = {
+                "branch": str(prev_slot.get("branch") or "unknown"),
+                "commit": str(prev_slot.get("commit") or "0000000"),
+                "updated_at": str(prev_slot.get("updated_at") or ""),
+            }
+        else:
+            git_info = {"branch": "unknown", "commit": "0000000", "updated_at": ""}
 
         metrics_path = wt_dir / spec["metrics_rel"]
-        raw_metrics: dict[str, Any] = {}
         if metrics_path.is_file():
             raw_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-        norm = _extract_metrics(spec["slot_id"], raw_metrics)
+            norm = _extract_metrics(spec["slot_id"], raw_metrics)
+        elif prev_slot:
+            prev_iou = prev_slot.get("iou") if isinstance(prev_slot.get("iou"), dict) else {}
+            norm = {
+                "bom_count": prev_slot.get("bom_count", 0),
+                "sdk_passed": bool(prev_slot.get("sdk_passed", True)),
+                "lod0_tris": prev_slot.get("lod0_tris"),
+                "lod1_tris": prev_slot.get("lod1_tris"),
+                "quad_ratio_pct": prev_slot.get("quad_ratio_pct", 100.0),
+                "max_pole_valence": prev_slot.get("max_pole_valence", 5),
+                "iou": {
+                    "front": prev_iou.get("front"),
+                    "side": prev_iou.get("side"),
+                    "back_or_top": prev_iou.get("back_or_top"),
+                    "mean": prev_iou.get("mean"),
+                },
+                "skewness_p95": prev_slot.get("skewness_p95"),
+                "envelope_error_mm": prev_slot.get("envelope_error_mm"),
+                "envelope_note": prev_slot.get("envelope_note", "N/A"),
+                "floating_count": int(prev_slot.get("floating_count", 0)),
+            }
+        else:
+            norm = _extract_metrics(spec["slot_id"], {})
 
         previews = []
         for label, src_rel, out_name in spec["boards"]:
@@ -1316,6 +1367,14 @@ def sync(
             dst_file = PREVIEWS_DIR / out_name
             if src_file.is_file():
                 size_kb = _compress_image(src_file, dst_file, max_kb=MAX_SINGLE_IMG_KB)
+                total_preview_kb += size_kb
+                previews.append({
+                    "label": label,
+                    "path": f"previews/{out_name}",
+                    "size_kb": size_kb,
+                })
+            elif dst_file.is_file():
+                size_kb = round(dst_file.stat().st_size / 1024.0, 1)
                 total_preview_kb += size_kb
                 previews.append({
                     "label": label,
@@ -1359,11 +1418,20 @@ def sync(
                         stale = TEXTURES_DIR / f"{mkey}_{ch}.webp"
                         if stale.is_file():
                             stale.unlink()
+            elif prev_slot and isinstance(prev_slot.get("textures"), dict):
+                kept_tex = {
+                    ch: rel
+                    for ch, rel in prev_slot["textures"].items()
+                    if isinstance(rel, str) and (SITE_DIR / rel).is_file()
+                }
+                if kept_tex:
+                    slot_textures = kept_tex
+                    texture_stage = str(prev_slot.get("texture_stage") or "baked_pbr")
 
         model_info = None
         fbx_file = wt_dir / spec["fbx_rel"]
+        glb_file = MODELS_DIR / spec["glb_name"]
         if fbx_file.is_file():
-            glb_file = MODELS_DIR / spec["glb_name"]
             if spec["slot_id"] == "06_Ability2":
                 ward_clips = [
                     (cname, ward_anim_dir / fname)
@@ -1396,6 +1464,16 @@ def sync(
                 )
             total_glb_kb += model_info["size_kb"]
             if norm["lod0_tris"] is None:
+                norm["lod0_tris"] = model_info["triangles"]
+        elif glb_file.is_file() and glb_file.read_bytes()[:4] == b"glTF":
+            prev_model = prev_slot.get("model") if (prev_slot and isinstance(prev_slot.get("model"), dict)) else {}
+            model_info = dict(prev_model)
+            model_info["path"] = f"models/{glb_file.name}"
+            model_info["size_kb"] = round(glb_file.stat().st_size / 1024.0, 1)
+            if "skinned" not in model_info:
+                model_info["skinned"] = bool(spec.get("skinned", True))
+            total_glb_kb += model_info["size_kb"]
+            if norm["lod0_tris"] is None and model_info.get("triangles") is not None:
                 norm["lod0_tris"] = model_info["triangles"]
 
         if norm["iou"]["mean"] is not None:

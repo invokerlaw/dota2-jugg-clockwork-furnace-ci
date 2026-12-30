@@ -386,6 +386,36 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
                 f"Clip '{clip_name}' max grip-to-palm distance {max_mm:.2f} mm > 35 mm",
             )
 
+    def test_sync_preserves_removed_worktree_assets_and_metadata(self) -> None:
+        orig_status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
+        orig_ward = next(s for s in orig_status["slots"] if s["slot_id"] == "06_Ability2")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            tmp_site = tmp_root / "site"
+            shutil.copytree(SITE_DIR, tmp_site)
+
+            with (
+                mock.patch.object(sync_workbench_data, "REPO_ROOT", tmp_root),
+                mock.patch.object(sync_workbench_data, "SITE_DIR", tmp_site),
+                mock.patch.object(sync_workbench_data, "DATA_PATH", tmp_site / "data" / "status.json"),
+                mock.patch.object(sync_workbench_data, "ANIM_MANIFEST_PATH", tmp_site / "data" / "jugg_animations.json"),
+                mock.patch.object(sync_workbench_data, "PREVIEWS_DIR", tmp_site / "previews"),
+                mock.patch.object(sync_workbench_data, "MODELS_DIR", tmp_site / "models"),
+                mock.patch.object(sync_workbench_data, "TEXTURES_DIR", tmp_site / "textures"),
+            ):
+                payload = sync_workbench_data.sync(workspace_root=tmp_root / "missing_worktrees")
+                rc = sync_workbench_data.validate()
+
+            self.assertEqual(rc, 0, "validate() must pass when removed worktree assets are preserved")
+            ward = next(s for s in payload["slots"] if s["slot_id"] == "06_Ability2")
+            self.assertEqual(ward["commit"], orig_ward["commit"])
+            self.assertEqual(ward["branch"], orig_ward["branch"])
+            self.assertEqual(ward["lod0_tris"], orig_ward["lod0_tris"])
+            self.assertEqual(len(ward["previews"]), len(orig_ward["previews"]))
+            self.assertIsNotNone(ward["model"])
+            self.assertEqual(ward["model"]["path"], "models/06_ward_lod0.glb")
+            self.assertEqual(ward["model"].get("anim_clips"), orig_ward["model"].get("anim_clips"))
+
 
 if __name__ == "__main__":
     unittest.main()

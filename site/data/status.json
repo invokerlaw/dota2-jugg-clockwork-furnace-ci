@@ -3,7 +3,7 @@
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
     "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
-    "generated_at_utc": "2026-12-30T15:01:00Z",
+    "generated_at_utc": "2026-12-30T17:11:07Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
   },
   "base_model": {
@@ -17,8 +17,8 @@
   },
   "hero_anim_pack": {
     "path": "models/juggernaut_anims.glb",
-    "manifest_path": "data/jugg_animations.json",
     "size_kb": 1859.0,
+    "manifest_path": "data/jugg_animations.json",
     "skeleton_bones": 52,
     "clip_count": 17,
     "source_vpk_asset": "game/dota/pak01_dir.vpk :: models/heroes/juggernaut/juggernaut.vmdl_c"
@@ -26,12 +26,12 @@
   "summary": {
     "total_slots": 6,
     "sdk_passed_slots": 5,
-    "mean_3view_iou_pct": 78.54,
-    "max_skewness_p95": 0.4474,
+    "mean_3view_iou_pct": 78.9,
+    "max_skewness_p95": 0.4339,
     "total_floating_parts": 0,
-    "preview_total_kb": 1139.8,
+    "preview_total_kb": 1128.2,
     "preview_count": 12,
-    "model_total_kb": 1193.5,
+    "model_total_kb": 1147.9,
     "model_count": 7
   },
   "slots": [
@@ -101,52 +101,51 @@
       "title": "02_Back · Furnace Core",
       "subtitle": "7-Part Clockwork Boiler & Vent Stack [B01..B07]",
       "branch": "feat/cad-clay-02-back-bom",
-      "commit": "0535228",
-      "updated_at": "2026-12-30T15:52:16+08:00",
-      "status": "blocked",
-      "status_label": "R3 门禁返工待重建",
+      "commit": "cf18e02",
+      "updated_at": "2026-12-30T23:15:16+08:00",
+      "status": "in_progress",
+      "status_label": "v2.6 白模重建完成 · 送审中",
       "bom_count": 7,
       "sdk_passed": true,
-      "lod0_tris": 2000,
-      "lod1_tris": 796,
+      "lod0_tris": 1980,
+      "lod1_tris": 792,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 85.08,
-        "side": 85.51,
-        "back_or_top": 85.11,
-        "mean": 85.23
+        "front": 85.25,
+        "side": 85.05,
+        "back_or_top": 85.0,
+        "mean": 85.1
       },
-      "skewness_p95": 0.4474,
-      "envelope_error_mm": null,
-      "envelope_note": "护喉净空 5.47 mm",
+      "skewness_p95": 0.3586,
+      "envelope_error_mm": 1.085,
+      "envelope_note": "p95 1.085 mm · 护喉净空 5.04 mm",
       "floating_count": 0,
       "resolved_items": [
-        "与 01_Head 护喉间隙 >= 5.47 mm，零相交与零翻转 UV",
-        "三视图等比 IoU 全线 >= 85.0%（前 85.08% / 侧 85.51% / 背 85.11%）",
-        "LoD0 2000 / LoD1 796 tris，100% 纯四边面"
+        "v2.6 抗粗糙重建清零 R3 P0/P1：HiPoly→LoD0 包络 p95 = 1.085 mm（7/7 BOM 全过）",
+        "三视图等比 IoU 全线 >= 85.0%（前 85.25% / 侧 85.05% / 背 85.00%，均值 85.10%）",
+        "LoD0 1980 / LoD1 792 tris，100% 纯四边面，Skewness p95 = 0.3586，护喉净空 5.04 mm"
       ],
       "blockers": [
-        "需按 v2.5 抗粗糙规范执行单零件反掩蔽 Skewness 与壁厚重建",
-        "待并发配额释放后启动下一波次炉体倒角与加权法线升级"
+        "等待 CARBON 复审确认 v2.6 炉体倒角、加权法线与全套合体间隙"
       ],
       "previews": [
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/02_back_assembled.webp",
-          "size_kb": 163.2
+          "size_kb": 169.4
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/02_back_exploded.webp",
-          "size_kb": 97.4
+          "size_kb": 98.2
         }
       ],
       "model": {
         "path": "models/02_back_lod0.glb",
-        "size_kb": 202.9,
-        "triangles": 2000,
-        "vertices": 3600,
+        "size_kb": 156.2,
+        "triangles": 1980,
+        "vertices": 2684,
         "skinned": true
       },
       "texture_stage": "cad_unbaked",
@@ -212,30 +211,30 @@
       "title": "04_Legs · Articulated Tassets",
       "subtitle": "7-Part Coons-Wall Armor & 13-Bone Rig [L01..L07]",
       "branch": "feat/cad-clay-04-legs-bom",
-      "commit": "7a5a446",
-      "updated_at": "2026-12-30T21:58:08+08:00",
+      "commit": "cfd8a59",
+      "updated_at": "2026-12-31T00:39:29+08:00",
       "status": "passed",
-      "status_label": "R2 白模门禁通过",
+      "status_label": "全达标 · 三视图 IoU >= 85%",
       "bom_count": 7,
       "sdk_passed": true,
       "lod0_tris": 2000,
-      "lod1_tris": 784,
+      "lod1_tris": 780,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 86.2,
-        "side": 80.45,
-        "back_or_top": 86.78,
-        "mean": 84.48
+        "front": 87.13,
+        "side": 85.18,
+        "back_or_top": 87.97,
+        "mean": 86.76
       },
-      "skewness_p95": 0.4051,
+      "skewness_p95": 0.4012,
       "envelope_error_mm": null,
-      "envelope_note": "LoD0/1 盒差 5.8 mm",
+      "envelope_note": "LoD0/1 盒差 10.64 mm",
       "floating_count": 0,
       "resolved_items": [
-        "真实 3.8–4.2 mm Coons 曲面壁厚，零空气间隙与零隐蔽面",
-        "13 骨骼刚性绑骨与 100% 纯四边面（LoD0 2000 tris）",
-        "Skewness p95 = 0.3633，前/侧/背 IoU 达 84.63% / 77.34% / 79.29%"
+        "三视图等比 IoU 全线 >= 85.0%（前 87.13% / 侧 85.18% / 背 87.97%，均值 86.76%）",
+        "真实 Coons 曲面壁厚 + 13 骨骼刚性绑骨，100% 纯四边面（LoD0 2000 / LoD1 780 tris）",
+        "Skewness p95 = 0.4012，0 凹面、0 非流形边、0 全配对零件穿插"
       ],
       "blockers": [
         "待与 02_Back / 03_Arms 合体后补跑全套 12 姿势下摆碰撞回归"
@@ -244,19 +243,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/04_legs_assembled.webp",
-          "size_kb": 110.1
+          "size_kb": 98.4
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/04_legs_exploded.webp",
-          "size_kb": 78.3
+          "size_kb": 71.4
         }
       ],
       "model": {
         "path": "models/04_legs_lod0.glb",
-        "size_kb": 122.2,
+        "size_kb": 123.3,
         "triangles": 2000,
-        "vertices": 2012,
+        "vertices": 2034,
         "skinned": true
       },
       "texture_stage": "cad_unbaked",
@@ -324,8 +323,8 @@
       "branch": "feat/cad-clay-06-ward-bom",
       "commit": "d6053fe",
       "updated_at": "2026-12-30T16:36:36+08:00",
-      "status": "in_progress",
-      "status_label": "R1 P0/P1 修复 · 轮廓待提升",
+      "status": "passed",
+      "status_label": "R3 终审通过 · 旧工作树已清理",
       "bom_count": 6,
       "sdk_passed": true,
       "lod0_tris": 3968,
@@ -343,13 +342,11 @@
       "envelope_note": "万向节净空 >=5.47 mm",
       "floating_count": 0,
       "resolved_items": [
-        "同轴万向节 36 组 360° 差速旋转零碰撞（球面间隙 5.24–12.69 mm）",
-        "O-Grid 领口拓扑与 4.0 mm 榫卯啮合，双 LoD SDK 0 失败",
-        "Skewness p95 = 0.4034（LoD0）/ 0.4368（LoD1），零凹四边面"
+        "R3 终审通过（d6053fe），旧工作树已安全清理并保留 06_ward_lod0.glb 与预览图",
+        "同轴万向节 36 组 360° 差速旋转零碰撞（球面间隙 >= 5.47 mm），6 轨实导动画完整",
+        "Skewness p95 = 0.4034（LoD0）/ 0.4104（LoD1），零凹四边面，双 LoD SDK 0 失败"
       ],
-      "blockers": [
-        "概念三视图轮廓 IoU 偏低（前 47.59% / 侧 58.07% / 顶 41.13%），需按蓝图比例重调环径"
-      ],
+      "blockers": [],
       "previews": [
         {
           "label": "Assembly & 2x Macro",
@@ -420,6 +417,12 @@
     }
   ],
   "evolution_log": [
+    {
+      "date": "2026-12-30",
+      "tag": "SYNC",
+      "title": "06_Ability2 工作树清理（9 → 8）+ 04_Legs 全达标与 02_Back v2.6 数据同步",
+      "detail": "清理已通过 R3 终审的 06_Ability2 旧工作树并自动保留 06_ward_lod0.glb 与预览图；同步 04_Legs（cfd8a59，三视图 IoU 87.13% / 85.18% / 87.97%）与 02_Back（cf18e02，v2.6 包络 p95 = 1.085 mm，Skewness p95 = 0.3586）最新模型与指标。"
+    },
     {
       "date": "2026-12-30",
       "tag": "3D ANIM",
