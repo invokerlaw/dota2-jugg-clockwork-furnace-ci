@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Sync Dota 2 Juggernaut Clockwork Furnace 6-slot CAD/QA metrics and compressed
-preview boards into the public GitHub Pages workbench (site/data/status.json
-and site/previews/).
+Sync Dota 2 Juggernaut Clockwork Furnace 6-slot CAD/QA metrics, compressed
+preview boards, and skinned 52-bone LoD0 .glb 3D models (mounted on the
+Dota 2 Juggernaut base body skeleton) into the public GitHub Pages workbench.
 
 Usage:
     python3 scripts/sync_workbench_data.py [--workspace-root <dir>] [--validate-only]
@@ -14,10 +14,13 @@ import argparse
 import datetime as dt
 import io
 import json
+import math
 import os
 import re
+import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -25,10 +28,71 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SITE_DIR = REPO_ROOT / "site"
 DATA_PATH = SITE_DIR / "data" / "status.json"
 PREVIEWS_DIR = SITE_DIR / "previews"
+MODELS_DIR = SITE_DIR / "models"
 
 MAX_SINGLE_IMG_KB = 180
 CI_HARD_LIMIT_KB = 250
 MAX_TOTAL_PREVIEWS_KB = 1500
+MAX_SINGLE_GLB_KB = 450
+MAX_TOTAL_GLB_KB = 2400
+
+# Official 52-bone Dota 2 Juggernaut skeleton (parent_name, world_pos_maya_cm Y-up)
+OFFICIAL_JUGG_52_BONES: list[tuple[str, str | None, tuple[float, float, float]]] = [
+    ("root", None, (0.00, 84.87, 3.16)),
+    ("spine1", "root", (0.00, 95.76, 0.38)),
+    ("spine2", "spine1", (0.00, 109.73, -1.64)),
+    ("spine3", "spine2", (0.00, 117.40, -1.71)),
+    ("neck1", "spine3", (0.00, 125.86, -1.33)),
+    ("head", "neck1", (0.00, 134.55, 8.12)),
+    ("clavicle_R", "spine3", (-3.10, 124.81, 2.29)),
+    ("bicep_R", "clavicle_R", (-16.58, 123.09, -1.69)),
+    ("elbow_R", "bicep_R", (-30.82, 98.87, -2.13)),
+    ("wrist_R", "elbow_R", (-41.26, 84.92, 2.51)),
+    ("thumb_0_R", "wrist_R", (-42.22, 82.37, 9.88)),
+    ("thumb_1_R", "thumb_0_R", (-42.35, 80.76, 13.40)),
+    ("thumb_2_R", "thumb_1_R", (-42.63, 77.51, 16.26)),
+    ("mid_0_R", "wrist_R", (-45.79, 72.99, 4.53)),
+    ("mid_1_R", "mid_0_R", (-45.92, 69.19, 5.26)),
+    ("mid_2_R", "mid_1_R", (-45.16, 66.98, 5.65)),
+    ("index_0_R", "wrist_R", (-44.97, 74.43, 10.11)),
+    ("index_1_R", "index_0_R", (-45.18, 70.71, 12.03)),
+    ("index_2_R", "index_1_R", (-44.08, 67.92, 13.28)),
+    ("sword_1", "wrist_R", (-41.26, 84.92, 2.51)),
+    ("pad1_0_R", "elbow_R", (-39.73, 90.52, 1.91)),
+    ("clavicle_L", "spine3", (3.10, 124.81, 2.29)),
+    ("bicep_L", "clavicle_L", (16.58, 123.09, -1.69)),
+    ("elbow_L", "bicep_L", (30.82, 98.87, -2.13)),
+    ("wrist_L", "elbow_L", (41.26, 84.92, 2.51)),
+    ("thumb_0_L", "wrist_L", (42.22, 82.37, 9.88)),
+    ("thumb_1_L", "thumb_0_L", (42.35, 80.76, 13.40)),
+    ("thumb_2_L", "thumb_1_L", (42.63, 77.51, 16.26)),
+    ("mid_0_L", "wrist_L", (45.79, 72.99, 4.53)),
+    ("mid_1_L", "mid_0_L", (45.92, 69.19, 5.26)),
+    ("mid_2_L", "mid_1_L", (45.16, 66.98, 5.65)),
+    ("index_0_L", "wrist_L", (44.97, 74.43, 10.11)),
+    ("index_1_L", "index_0_L", (45.18, 70.71, 12.03)),
+    ("index_2_L", "index_1_L", (44.08, 67.92, 13.28)),
+    ("pad0_0_L", "elbow_L", (39.73, 90.52, 1.91)),
+    ("back_fur_R0C0", "spine3", (0.17, 130.74, -11.70)),
+    ("back_fur_R1C0", "back_fur_R0C0", (0.32, 123.12, -16.30)),
+    ("back_fur_R2C0", "back_fur_R1C0", (0.31, 110.30, -20.65)),
+    ("back_fur_R3C0", "back_fur_R2C0", (0.31, 96.98, -21.90)),
+    ("thigh_R", "root", (-10.00, 80.77, 3.16)),
+    ("knee_R", "thigh_R", (-14.82, 46.54, 3.99)),
+    ("ankle_R", "knee_R", (-18.30, 10.23, -3.70)),
+    ("toeBase_R", "ankle_R", (-21.18, 0.72, 7.04)),
+    ("thigh_L", "root", (10.00, 80.77, 3.16)),
+    ("knee_L", "thigh_L", (14.82, 46.54, 3.99)),
+    ("ankle_L", "knee_L", (18.30, 10.23, -3.69)),
+    ("toeBase_L", "ankle_L", (21.18, 0.72, 7.05)),
+    ("back_flap0_0", "root", (0.00, 82.05, -7.34)),
+    ("portrait", "root", (0.00, 0.06, 3.16)),
+    ("L_panel2_0", "root", (14.87, 85.88, 4.78)),
+    ("R_panel3_0", "root", (-15.13, 86.11, 4.73)),
+    ("belt4_0", "root", (0.00, 91.70, 19.62)),
+]
+
+BONE_INDEX_BY_NAME = {name: i for i, (name, _, _) in enumerate(OFFICIAL_JUGG_52_BONES)}
 
 SLOT_SPECS = [
     {
@@ -37,6 +101,10 @@ SLOT_SPECS = [
         "subtitle": "10-Part CAD BOM [P01..P10] + W4B Arcana Lookdev",
         "worktree": "dota2-jugg-clockwork-furnace-wt-head-clean-topo",
         "metrics_rel": "docs/relay_audits/cad_clay_01_head/cad_clay_01_head_metrics.json",
+        "fbx_rel": "docs/relay_audits/cad_clay_01_head/jugg_mecha_head_cad_clay_lod0.fbx",
+        "glb_name": "01_head_lod0.glb",
+        "skinned": True,
+        "fallback_bone": "head",
         "boards": [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_01_head/03_assembled_clay_zebra_and_2x_macro.jpg", "01_head_assembled.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_01_head/01_bom_exploded_clay_wireframe.jpg", "01_head_exploded.webp"),
@@ -59,6 +127,10 @@ SLOT_SPECS = [
         "subtitle": "7-Part Clockwork Boiler & Vent Stack [B01..B07]",
         "worktree": "dota2-jugg-clockwork-furnace-wt-cad-clay-02-back",
         "metrics_rel": "docs/relay_audits/cad_clay_02_back/metrics.json",
+        "fbx_rel": "dist/fbx/jugg_mecha_back_lod0.fbx",
+        "glb_name": "02_back_lod0.glb",
+        "skinned": True,
+        "fallback_bone": "spine3",
         "boards": [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_02_back/03_assembled_clay_zebra_and_2x_macro.jpg", "02_back_assembled.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_02_back/01_bom_exploded_clay_wireframe.jpg", "02_back_exploded.webp"),
@@ -81,6 +153,10 @@ SLOT_SPECS = [
         "subtitle": "7-Part Anti-Roughness v2.5 CNC BOM [A01..A07]",
         "worktree": "dota2-jugg-clockwork-furnace-wt-cad-clay-03-arms",
         "metrics_rel": "docs/relay_audits/cad_clay_03_arms/metrics.json",
+        "fbx_rel": "dist/fbx/jugg_mecha_arms_lod0.fbx",
+        "glb_name": "03_arms_lod0.glb",
+        "skinned": True,
+        "fallback_bone": "spine3",
         "boards": [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_03_arms/03_assembled_clay_zebra_and_2x_macro.jpg", "03_arms_assembled.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_03_arms/01_bom_exploded_clay_wireframe.jpg", "03_arms_exploded.webp"),
@@ -102,6 +178,10 @@ SLOT_SPECS = [
         "subtitle": "7-Part Coons-Wall Armor & 13-Bone Rig [L01..L07]",
         "worktree": "dota2-jugg-clockwork-furnace-wt-relay-vhull",
         "metrics_rel": "docs/relay_audits/cad_clay_04_legs/metrics.json",
+        "fbx_rel": "dist/fbx/jugg_mecha_legs_lod0.fbx",
+        "glb_name": "04_legs_lod0.glb",
+        "skinned": True,
+        "fallback_bone": "root",
         "boards": [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_04_legs/03_assembled_clay_zebra_and_2x_macro.jpg", "04_legs_assembled.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_04_legs/01_bom_exploded_clay_wireframe.jpg", "04_legs_exploded.webp"),
@@ -123,6 +203,10 @@ SLOT_SPECS = [
         "subtitle": "7-Part CNC Blade + Weapon FX Rig [W01..W07]",
         "worktree": "dota2-jugg-clockwork-furnace-wt-cad-clay-05-weapon",
         "metrics_rel": "docs/relay_audits/cad_clay_05_weapon/metrics.json",
+        "fbx_rel": "dist/fbx/jugg_mecha_weapon_lod0.fbx",
+        "glb_name": "05_weapon_lod0.glb",
+        "skinned": True,
+        "fallback_bone": "sword_1",
         "boards": [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_05_weapon/03_assembled_clay_zebra_and_2x_macro.jpg", "05_weapon_assembled.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_05_weapon/01_bom_exploded_clay_wireframe.jpg", "05_weapon_exploded.webp"),
@@ -144,6 +228,10 @@ SLOT_SPECS = [
         "subtitle": "6-Part Coaxial Cardan Gimbal Ward [G01..G06]",
         "worktree": "dota2-jugg-clockwork-furnace-wt-cad-clay-06-ward",
         "metrics_rel": "docs/relay_audits/cad_clay_06_ward/metrics.json",
+        "fbx_rel": "dist/fbx/jugg_mecha_ward_lod0.fbx",
+        "glb_name": "06_ward_lod0.glb",
+        "skinned": False,
+        "fallback_bone": "root",
         "boards": [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_06_ward/03_assembled_clay_zebra_and_2x_macro.jpg", "06_ward_assembled.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_06_ward/01_bom_exploded_clay_wireframe.jpg", "06_ward_exploded.webp"),
@@ -167,10 +255,16 @@ QA_GATES = [
     {"id": "G-03", "name": "HiPoly→LoD0 包络", "threshold": "p95 偏差 <= 2.0 mm", "scope": "v2.5 CNC 抗粗糙"},
     {"id": "G-04", "name": "三视图等比 IoU", "threshold": "均值 >= 80%（核心槽位 >= 85%）", "scope": "实导 FBX 正交投影"},
     {"id": "G-05", "name": "零件连通与净空", "threshold": "悬空数 = 0 · 跨零件穿插 = 0", "scope": "BVHTree + 12 姿势"},
-    {"id": "G-06", "name": "公开仓防膨胀与隐私", "threshold": "单图 <= 180 KB · 总计 < 1.5 MB · 零本机路径", "scope": "GitHub Actions CI"},
+    {"id": "G-06", "name": "公开仓防膨胀与隐私", "threshold": "单图 <= 180 KB · GLB <= 450 KB · 零本机路径", "scope": "GitHub Actions CI"},
 ]
 
 EVOLUTION_LOG = [
+    {
+        "date": "2026-12-30",
+        "tag": "3D RIG",
+        "title": "Dota 2 主宰底模挂载 + 52 骨实时动作试穿上线",
+        "detail": "将官方 juggernaut_base 底模与 6 个机械熔炉槽位统一绑定至 52 骨 Dota 2 主宰骨架，支持实时换装开关、待机/疾跑/拔刀/剑刃风暴/无敌斩动作复用与 X-Ray 穿模检视。",
+    },
     {
         "date": "2026-12-30",
         "tag": "INFRA",
@@ -189,13 +283,423 @@ EVOLUTION_LOG = [
         "title": "R1 P0 缺陷清零，三视图均值 IoU 达 86.73%",
         "detail": "实现 CNC 零间隙装配、0% UV 重叠与 16.77 mm 握持净空，附带 52 骨刀光 FX 骨架。",
     },
-    {
-        "date": "2026-12-30",
-        "tag": "02_Back",
-        "title": "R3 护喉净空与 85%+ 三视图达标",
-        "detail": "与 01_Head 护喉间隙 >= 5.47 mm 且零相交，三视图 IoU 达 85.08% / 85.51% / 85.11%，排期进入 v2.5 单零件倒角升级。",
-    },
 ]
+
+
+def _read_fbx_nodes(data: bytes) -> tuple[int, list[Any]]:
+    if data[:21] != b"Kaydara FBX Binary  \x00":
+        raise ValueError("Not a Binary FBX file")
+    version = struct.unpack_from("<I", data, 23)[0]
+    is_v75 = version >= 7500
+    pos = 27
+
+    def read_prop(p: int) -> tuple[Any, int]:
+        t = chr(data[p])
+        p += 1
+        if t == "Y":
+            return struct.unpack_from("<h", data, p)[0], p + 2
+        if t == "C":
+            return bool(data[p]), p + 1
+        if t == "I":
+            return struct.unpack_from("<i", data, p)[0], p + 4
+        if t == "F":
+            return struct.unpack_from("<f", data, p)[0], p + 4
+        if t == "D":
+            return struct.unpack_from("<d", data, p)[0], p + 8
+        if t == "L":
+            return struct.unpack_from("<q", data, p)[0], p + 8
+        if t in ("S", "R"):
+            n = struct.unpack_from("<I", data, p)[0]
+            p += 4
+            val = data[p : p + n]
+            return (val.decode("utf-8", "replace") if t == "S" else val), p + n
+        if t in ("f", "d", "l", "i", "b"):
+            arr_len, enc, comp_len = struct.unpack_from("<III", data, p)
+            p += 12
+            raw = data[p : p + comp_len]
+            p += comp_len
+            if enc == 1:
+                raw = zlib.decompress(raw)
+            fmt = {"f": "<f", "d": "<d", "l": "<q", "i": "<i", "b": "<B"}[t]
+            sz = struct.calcsize(fmt)
+            vals = [struct.unpack_from(fmt, raw, i * sz)[0] for i in range(arr_len)]
+            return vals, p
+        raise ValueError(f"Unknown FBX property type {t!r}")
+
+    def read_node(p: int) -> tuple[Any, int]:
+        if is_v75:
+            end_off, num_props, _ = struct.unpack_from("<QQQ", data, p)
+            p += 24
+        else:
+            end_off, num_props, _ = struct.unpack_from("<III", data, p)
+            p += 12
+        name_len = data[p]
+        p += 1
+        name = data[p : p + name_len].decode("utf-8", "replace")
+        p += name_len
+        if end_off == 0 and name_len == 0:
+            return None, p
+        props = []
+        for _ in range(num_props):
+            v, p = read_prop(p)
+            props.append(v)
+        children = []
+        sentinel_size = 25 if is_v75 else 13
+        while p < end_off - sentinel_size:
+            child, p = read_node(p)
+            if child is None:
+                break
+            children.append(child)
+        return (name, props, children), end_off
+
+    nodes = []
+    while pos < len(data) - 160:
+        node, pos = read_node(pos)
+        if node is None:
+            break
+        nodes.append(node)
+    return version, nodes
+
+
+def _normalize3(nx: float, ny: float, nz: float) -> tuple[float, float, float]:
+    mag = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if mag < 1e-9:
+        return (0.0, 1.0, 0.0)
+    return (nx / mag, ny / mag, nz / mag)
+
+
+def _fbx_to_glb(
+    fbx_path: Path,
+    glb_path: Path,
+    mesh_name: str,
+    *,
+    skinned: bool = True,
+    fallback_bone: str = "root",
+    target_model: str | None = None,
+    unit_scale: float = 1.0,
+    z_up_to_y_up: bool = True,
+) -> dict[str, Any]:
+    """Convert Binary FBX geometry + 52-bone skin weights to Y-up glTF 2.0 Binary (.glb)."""
+    _, nodes = _read_fbx_nodes(fbx_path.read_bytes())
+
+    objs: dict[int, Any] = {}
+    conns: list[tuple[str, int, int]] = []
+    for node in nodes:
+        if node[0] == "Objects":
+            for ch in node[2]:
+                if len(ch[1]) >= 2:
+                    objs[ch[1][0]] = ch
+        elif node[0] == "Connections":
+            for c in node[2]:
+                if c[0] == "C" and len(c[1]) >= 3:
+                    conns.append((str(c[1][0]), int(c[1][1]), int(c[1][2])))
+
+    # Select geometry IDs (optionally filtered by owner model name)
+    geom_ids: list[int] = []
+    for oid, ch in objs.items():
+        if ch[0] != "Geometry":
+            continue
+        if target_model is not None:
+            owners = [
+                objs[par][1][1].split("\x00")[0]
+                for _, sub, par in conns
+                if sub == oid and par in objs and objs[par][0] == "Model"
+            ]
+            if target_model not in owners:
+                continue
+        geom_ids.append(oid)
+
+    # Extract per-geometry vertex bone weights if skinned
+    geom_weights: dict[int, dict[int, list[tuple[int, float]]]] = {gid: {} for gid in geom_ids}
+    if skinned:
+        for cid, ch in objs.items():
+            if ch[0] != "Deformer" or len(ch[1]) < 3 or ch[1][2] != "Cluster":
+                continue
+            # Find bone connected as child of this cluster
+            bone_name = None
+            for _, sub, par in conns:
+                if par == cid and sub in objs and objs[sub][0] == "Model":
+                    bone_name = objs[sub][1][1].split("\x00")[0]
+                    break
+            if not bone_name or bone_name not in BONE_INDEX_BY_NAME:
+                continue
+            bone_idx = BONE_INDEX_BY_NAME[bone_name]
+            # Find geometry via cluster -> skin -> geometry
+            skin_ids = [par for _, sub, par in conns if sub == cid and par in objs and objs[par][0] == "Deformer"]
+            target_gids = [par for sid in skin_ids for _, sub, par in conns if sub == sid and par in geom_weights]
+            if not target_gids:
+                continue
+            idxs: list[int] = []
+            wts: list[float] = []
+            for g in ch[2]:
+                if g[0] == "Indexes" and g[1]:
+                    idxs = g[1][0]
+                elif g[0] == "Weights" and g[1]:
+                    wts = g[1][0]
+            for gid in target_gids:
+                gw = geom_weights[gid]
+                for vi, w in zip(idxs, wts):
+                    if w > 1e-6:
+                        gw.setdefault(int(vi), []).append((bone_idx, float(w)))
+
+    positions: list[float] = []
+    normals: list[float] = []
+    joints_u8: list[int] = []
+    weights_f32: list[float] = []
+    indices: list[int] = []
+    fallback_idx = BONE_INDEX_BY_NAME.get(fallback_bone, 0)
+
+    for gid in geom_ids:
+        child = objs[gid]
+        verts = None
+        poly_idx = None
+        norm_arr = None
+        norm_idx = None
+        norm_map = "ByPolygonVertex"
+        norm_ref = "Direct"
+
+        for g in child[2]:
+            if g[0] == "Vertices":
+                verts = g[1][0]
+            elif g[0] == "PolygonVertexIndex":
+                poly_idx = g[1][0]
+            elif g[0] == "LayerElementNormal":
+                for ln in g[2]:
+                    if ln[0] == "MappingInformationType" and ln[1]:
+                        norm_map = str(ln[1][0])
+                    elif ln[0] == "ReferenceInformationType" and ln[1]:
+                        norm_ref = str(ln[1][0])
+                    elif ln[0] == "Normals" and ln[1]:
+                        norm_arr = ln[1][0]
+                    elif ln[0] == "NormalsIndex" and ln[1]:
+                        norm_idx = ln[1][0]
+
+        if not verts or not poly_idx:
+            continue
+
+        polygons: list[list[tuple[int, int]]] = []
+        cur_poly: list[tuple[int, int]] = []
+        for pv_i, raw_i in enumerate(poly_idx):
+            if raw_i < 0:
+                cur_poly.append((~raw_i, pv_i))
+                polygons.append(cur_poly)
+                cur_poly = []
+            else:
+                cur_poly.append((raw_i, pv_i))
+
+        def get_pos_yup(vi: int) -> tuple[float, float, float]:
+            bx, by, bz = verts[vi * 3], verts[vi * 3 + 1], verts[vi * 3 + 2]
+            if z_up_to_y_up:
+                return (float(bx) * unit_scale, float(bz) * unit_scale, float(-by) * unit_scale)
+            return (float(bx) * unit_scale, float(by) * unit_scale, float(bz) * unit_scale)
+
+        def get_norm_yup(vi: int, pv_i: int, fallback: tuple[float, float, float]) -> tuple[float, float, float]:
+            if not norm_arr:
+                return fallback
+            if norm_map == "ByPolygonVertex":
+                ni = norm_idx[pv_i] if (norm_ref == "IndexToDirect" and norm_idx) else pv_i
+            elif norm_map == "ByVertice":
+                ni = norm_idx[vi] if (norm_ref == "IndexToDirect" and norm_idx) else vi
+            else:
+                return fallback
+            if ni * 3 + 2 >= len(norm_arr):
+                return fallback
+            nx, ny, nz = norm_arr[ni * 3], norm_arr[ni * 3 + 1], norm_arr[ni * 3 + 2]
+            if z_up_to_y_up:
+                return _normalize3(float(nx), float(nz), float(-ny))
+            return _normalize3(float(nx), float(ny), float(nz))
+
+        def get_skin4(vi: int) -> tuple[tuple[int, int, int, int], tuple[float, float, float, float]]:
+            pairs = sorted(geom_weights[gid].get(vi, []), key=lambda x: x[1], reverse=True)[:4]
+            if not pairs:
+                return (fallback_idx, 0, 0, 0), (1.0, 0.0, 0.0, 0.0)
+            tot = sum(w for _, w in pairs)
+            if tot <= 1e-9:
+                return (fallback_idx, 0, 0, 0), (1.0, 0.0, 0.0, 0.0)
+            js = [b for b, _ in pairs] + [0] * (4 - len(pairs))
+            ws = [w / tot for _, w in pairs] + [0.0] * (4 - len(pairs))
+            return (js[0], js[1], js[2], js[3]), (ws[0], ws[1], ws[2], ws[3])
+
+        vert_map: dict[tuple[Any, ...], int] = {}
+
+        for poly in polygons:
+            if len(poly) < 3:
+                continue
+            p0 = get_pos_yup(poly[0][0])
+            p1 = get_pos_yup(poly[1][0])
+            p2 = get_pos_yup(poly[2][0])
+            e1 = (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+            e2 = (p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2])
+            face_n = _normalize3(
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            )
+
+            poly_out_ids: list[int] = []
+            for vi, pv_i in poly:
+                px, py, pz = get_pos_yup(vi)
+                nx, ny, nz = get_norm_yup(vi, pv_i, face_n)
+                if skinned:
+                    j4, w4 = get_skin4(vi)
+                    key = (
+                        round(px * 10000), round(py * 10000), round(pz * 10000),
+                        round(nx * 1000), round(ny * 1000), round(nz * 1000),
+                        j4, tuple(round(w * 1000) for w in w4),
+                    )
+                else:
+                    j4, w4 = (0, 0, 0, 0), (1.0, 0.0, 0.0, 0.0)
+                    key = (
+                        round(px * 10000), round(py * 10000), round(pz * 10000),
+                        round(nx * 1000), round(ny * 1000), round(nz * 1000),
+                    )
+                out_i = vert_map.get(key)
+                if out_i is None:
+                    out_i = len(positions) // 3
+                    vert_map[key] = out_i
+                    positions.extend((px, py, pz))
+                    normals.extend((nx, ny, nz))
+                    if skinned:
+                        joints_u8.extend(j4)
+                        weights_f32.extend(w4)
+                poly_out_ids.append(out_i)
+
+            v0 = poly_out_ids[0]
+            for k in range(1, len(poly_out_ids) - 1):
+                indices.extend((v0, poly_out_ids[k], poly_out_ids[k + 1]))
+
+    if not positions or not indices:
+        raise ValueError(f"Empty mesh extracted from {fbx_path.name}")
+
+    v_count = len(positions) // 3
+    i_count = len(indices)
+
+    def pad4(b: bytes, pad_char: bytes = b"\x00") -> bytes:
+        rem = len(b) % 4
+        return b if rem == 0 else b + pad_char * (4 - rem)
+
+    pos_bytes = pad4(struct.pack(f"<{len(positions)}f", *positions))
+    norm_bytes = pad4(struct.pack(f"<{len(normals)}f", *normals))
+    use_u32 = v_count > 65535
+    idx_fmt = f"<{i_count}I" if use_u32 else f"<{i_count}H"
+    idx_comp_type = 5125 if use_u32 else 5123
+    idx_bytes = pad4(struct.pack(idx_fmt, *indices))
+
+    bin_parts = [pos_bytes, norm_bytes, idx_bytes]
+    buffer_views = [
+        {"buffer": 0, "byteOffset": 0, "byteLength": len(positions) * 4, "target": 34962},
+        {"buffer": 0, "byteOffset": len(pos_bytes), "byteLength": len(normals) * 4, "target": 34962},
+        {"buffer": 0, "byteOffset": len(pos_bytes) + len(norm_bytes), "byteLength": i_count * (4 if use_u32 else 2), "target": 34963},
+    ]
+    xs, ys, zs = positions[0::3], positions[1::3], positions[2::3]
+    accessors: list[dict[str, Any]] = [
+        {"bufferView": 0, "componentType": 5126, "count": v_count, "type": "VEC3", "min": [min(xs), min(ys), min(zs)], "max": [max(xs), max(ys), max(zs)]},
+        {"bufferView": 1, "componentType": 5126, "count": v_count, "type": "VEC3"},
+        {"bufferView": 2, "componentType": idx_comp_type, "count": i_count, "type": "SCALAR"},
+    ]
+    prim_attrs: dict[str, int] = {"POSITION": 0, "NORMAL": 1}
+
+    gltf_nodes: list[dict[str, Any]] = [{"mesh": 0, "name": mesh_name}]
+    scene_roots = [0]
+    skins_arr: list[dict[str, Any]] = []
+
+    if skinned:
+        cur_off = sum(len(p) for p in bin_parts)
+        j_bytes = pad4(struct.pack(f"<{len(joints_u8)}B", *joints_u8))
+        bin_parts.append(j_bytes)
+        j_bv = len(buffer_views)
+        buffer_views.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(joints_u8), "target": 34962})
+        j_acc = len(accessors)
+        accessors.append({"bufferView": j_bv, "componentType": 5121, "count": v_count, "type": "VEC4"})
+        prim_attrs["JOINTS_0"] = j_acc
+
+        cur_off += len(j_bytes)
+        w_bytes = pad4(struct.pack(f"<{len(weights_f32)}f", *weights_f32))
+        bin_parts.append(w_bytes)
+        w_bv = len(buffer_views)
+        buffer_views.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(weights_f32) * 4, "target": 34962})
+        w_acc = len(accessors)
+        accessors.append({"bufferView": w_bv, "componentType": 5126, "count": v_count, "type": "VEC4"})
+        prim_attrs["WEIGHTS_0"] = w_acc
+
+        # Inverse bind matrices for all 52 bones (column-major 4x4 translation T(-wx, -wy, -wz))
+        cur_off += len(w_bytes)
+        ibm_vals: list[float] = []
+        world_pos_m = {name: (p[0] * 0.01, p[1] * 0.01, p[2] * 0.01) for name, _, p in OFFICIAL_JUGG_52_BONES}
+        for name, _, _ in OFFICIAL_JUGG_52_BONES:
+            wx, wy, wz = world_pos_m[name]
+            ibm_vals.extend([
+                1.0, 0.0, 0.0, 0.0,
+                0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 1.0, 0.0,
+                -wx, -wy, -wz, 1.0,
+            ])
+        ibm_bytes = pad4(struct.pack(f"<{len(ibm_vals)}f", *ibm_vals))
+        bin_parts.append(ibm_bytes)
+        ibm_bv = len(buffer_views)
+        buffer_views.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(ibm_vals) * 4})
+        ibm_acc = len(accessors)
+        accessors.append({"bufferView": ibm_bv, "componentType": 5126, "count": len(OFFICIAL_JUGG_52_BONES), "type": "MAT4"})
+
+        # Add 52 bone nodes starting at node index 1
+        bone_node_start = 1
+        children_by_parent: dict[str, list[int]] = {}
+        for idx_b, (bname, parent_name, _) in enumerate(OFFICIAL_JUGG_52_BONES):
+            if parent_name is not None:
+                children_by_parent.setdefault(parent_name, []).append(bone_node_start + idx_b)
+
+        for idx_b, (bname, parent_name, _) in enumerate(OFFICIAL_JUGG_52_BONES):
+            wx, wy, wz = world_pos_m[bname]
+            if parent_name is not None:
+                px, py, pz = world_pos_m[parent_name]
+                tx, ty, tz = wx - px, wy - py, wz - pz
+            else:
+                tx, ty, tz = wx, wy, wz
+            bnode: dict[str, Any] = {"name": bname, "translation": [round(tx, 5), round(ty, 5), round(tz, 5)]}
+            if bname in children_by_parent:
+                bnode["children"] = children_by_parent[bname]
+            gltf_nodes.append(bnode)
+
+        gltf_nodes[0]["skin"] = 0
+        scene_roots.append(bone_node_start)  # root bone node
+        skins_arr.append({
+            "inverseBindMatrices": ibm_acc,
+            "skeleton": bone_node_start,
+            "joints": [bone_node_start + i for i in range(len(OFFICIAL_JUGG_52_BONES))],
+        })
+
+    bin_chunk = b"".join(bin_parts)
+    gltf: dict[str, Any] = {
+        "asset": {"version": "2.0", "generator": "clockwork-furnace-workbench-sync"},
+        "scene": 0,
+        "scenes": [{"nodes": scene_roots}],
+        "nodes": gltf_nodes,
+        "meshes": [{"name": mesh_name, "primitives": [{"attributes": prim_attrs, "indices": 2, "mode": 4}]}],
+        "buffers": [{"byteLength": len(bin_chunk)}],
+        "bufferViews": buffer_views,
+        "accessors": accessors,
+    }
+    if skins_arr:
+        gltf["skins"] = skins_arr
+
+    json_bytes = pad4(json.dumps(gltf, separators=(",", ":")).encode("utf-8"), b" ")
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_chunk)
+
+    glb_path.parent.mkdir(parents=True, exist_ok=True)
+    with glb_path.open("wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, total_len))
+        f.write(struct.pack("<I4s", len(json_bytes), b"JSON"))
+        f.write(json_bytes)
+        f.write(struct.pack("<I4s", len(bin_chunk), b"BIN\x00"))
+        f.write(bin_chunk)
+
+    return {
+        "path": f"models/{glb_path.name}",
+        "size_kb": round(glb_path.stat().st_size / 1024.0, 1),
+        "triangles": i_count // 3,
+        "vertices": v_count,
+        "skinned": skinned,
+    }
 
 
 def _git_meta(wt_dir: Path) -> dict[str, str]:
@@ -258,7 +762,6 @@ def _compress_image(src: Path, dst: Path, max_kb: int = MAX_SINGLE_IMG_KB) -> fl
 
 
 def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
-    """Normalize per-slot metrics.json schemas into a uniform dashboard contract."""
     out: dict[str, Any] = {
         "bom_count": raw.get("bom_component_count") or raw.get("bom_component_count_per_arm") or 0,
         "sdk_passed": True,
@@ -394,12 +897,35 @@ def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def sync(workspace_root: Path) -> dict[str, Any]:
+def sync(workspace_root: Path, base_fbx: Path | None = None) -> dict[str, Any]:
     PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
     DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    # Export or reuse Dota 2 Juggernaut official base body GLB (skinned on 52 bones)
+    base_glb = MODELS_DIR / "juggernaut_base.glb"
+    base_model_info: dict[str, Any] | None = None
+    if base_fbx and base_fbx.is_file():
+        base_model_info = _fbx_to_glb(
+            base_fbx,
+            base_glb,
+            "juggernaut_base",
+            skinned=True,
+            fallback_bone="spine1",
+            target_model="juggernaut_base",
+            unit_scale=0.01,
+            z_up_to_y_up=False,
+        )
+    elif base_glb.is_file():
+        base_model_info = {
+            "path": "models/juggernaut_base.glb",
+            "size_kb": round(base_glb.stat().st_size / 1024.0, 1),
+            "skinned": True,
+        }
 
     slots_payload = []
     total_preview_kb = 0.0
+    total_glb_kb = base_model_info["size_kb"] if base_model_info else 0.0
     iou_means = []
     skew_values = []
     total_floating = 0
@@ -427,6 +953,23 @@ def sync(workspace_root: Path) -> dict[str, Any]:
                     "path": f"previews/{out_name}",
                     "size_kb": size_kb,
                 })
+
+        model_info = None
+        fbx_file = wt_dir / spec["fbx_rel"]
+        if fbx_file.is_file():
+            glb_file = MODELS_DIR / spec["glb_name"]
+            model_info = _fbx_to_glb(
+                fbx_file,
+                glb_file,
+                spec["slot_id"],
+                skinned=bool(spec.get("skinned", True)),
+                fallback_bone=str(spec.get("fallback_bone", "root")),
+                unit_scale=1.0,
+                z_up_to_y_up=True,
+            )
+            total_glb_kb += model_info["size_kb"]
+            if norm["lod0_tris"] is None:
+                norm["lod0_tris"] = model_info["triangles"]
 
         if norm["iou"]["mean"] is not None:
             iou_means.append(norm["iou"]["mean"])
@@ -459,16 +1002,18 @@ def sync(workspace_root: Path) -> dict[str, Any]:
             "resolved_items": spec["resolved_items"],
             "blockers": spec["blockers"],
             "previews": previews,
+            "model": model_info,
         })
 
     payload = {
         "project": {
             "name": "Clockwork Furnace Blademaster",
             "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
-            "spec_version": "CAD/QA Gate v2.5",
+            "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
             "generated_at_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci",
         },
+        "base_model": base_model_info,
         "summary": {
             "total_slots": len(slots_payload),
             "sdk_passed_slots": sdk_passed_count,
@@ -477,6 +1022,8 @@ def sync(workspace_root: Path) -> dict[str, Any]:
             "total_floating_parts": total_floating,
             "preview_total_kb": round(total_preview_kb, 1),
             "preview_count": sum(len(s["previews"]) for s in slots_payload),
+            "model_total_kb": round(total_glb_kb, 1),
+            "model_count": sum(1 for s in slots_payload if s.get("model")) + (1 if base_model_info else 0),
         },
         "slots": slots_payload,
         "qa_gates": QA_GATES,
@@ -486,6 +1033,7 @@ def sync(workspace_root: Path) -> dict[str, Any]:
     DATA_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Synced {len(slots_payload)} slots -> {DATA_PATH.relative_to(REPO_ROOT)}")
     print(f"Previews: {payload['summary']['preview_count']} files, total {payload['summary']['preview_total_kb']} KB")
+    print(f"3D GLBs : {payload['summary']['model_count']} files (incl. Dota 2 base body), total {payload['summary']['model_total_kb']} KB")
     return payload
 
 
@@ -508,7 +1056,19 @@ def validate() -> int:
     if actual_ids != expected_ids:
         errors.append(f"Slot ID mismatch: expected {sorted(expected_ids)}, got {sorted(actual_ids)}")
 
-    total_bytes = 0
+    total_img_bytes = 0
+    total_glb_bytes = 0
+
+    base_model = data.get("base_model")
+    if not base_model or not base_model.get("path"):
+        errors.append("Missing Dota 2 base_model entry")
+    else:
+        bp = SITE_DIR / base_model["path"]
+        if not bp.is_file() or bp.read_bytes()[:4] != b"glTF":
+            errors.append(f"Invalid or missing base_model GLB: {base_model['path']}")
+        else:
+            total_glb_bytes += bp.stat().st_size
+
     for slot in slots:
         previews = slot.get("previews", [])
         if not previews:
@@ -520,14 +1080,30 @@ def validate() -> int:
                 errors.append(f"{slot.get('slot_id')}: preview file not found: {rel}")
                 continue
             sz = img_path.stat().st_size
-            total_bytes += sz
+            total_img_bytes += sz
             if sz > CI_HARD_LIMIT_KB * 1024:
                 errors.append(f"Preview exceeds {CI_HARD_LIMIT_KB} KB: {rel} ({sz / 1024:.1f} KB)")
 
-    if total_bytes > MAX_TOTAL_PREVIEWS_KB * 1024:
-        errors.append(f"Total previews exceed {MAX_TOTAL_PREVIEWS_KB} KB: {total_bytes / 1024:.1f} KB")
+        model = slot.get("model")
+        if not model or not model.get("path"):
+            errors.append(f"{slot.get('slot_id')}: missing 3D GLB model entry")
+        else:
+            glb_path = SITE_DIR / model["path"]
+            if not glb_path.is_file():
+                errors.append(f"{slot.get('slot_id')}: GLB file not found: {model['path']}")
+            else:
+                sz = glb_path.stat().st_size
+                total_glb_bytes += sz
+                if glb_path.read_bytes()[:4] != b"glTF":
+                    errors.append(f"{slot.get('slot_id')}: invalid GLB magic header in {model['path']}")
+                if sz > MAX_SINGLE_GLB_KB * 1024:
+                    errors.append(f"GLB exceeds {MAX_SINGLE_GLB_KB} KB: {model['path']} ({sz / 1024:.1f} KB)")
 
-    # Privacy hygiene scan across site/
+    if total_img_bytes > MAX_TOTAL_PREVIEWS_KB * 1024:
+        errors.append(f"Total previews exceed {MAX_TOTAL_PREVIEWS_KB} KB: {total_img_bytes / 1024:.1f} KB")
+    if total_glb_bytes > MAX_TOTAL_GLB_KB * 1024:
+        errors.append(f"Total GLBs exceed {MAX_TOTAL_GLB_KB} KB: {total_glb_bytes / 1024:.1f} KB")
+
     forbidden_patterns = [
         (r"/Users/[A-Za-z0-9._-]+", "local macOS path"),
         (r"rc_\d{10,}_\d+", "internal review chain ID"),
@@ -550,8 +1126,9 @@ def validate() -> int:
 
     print(
         f"VALIDATION PASSED: {len(slots)} slots, "
-        f"{sum(len(s.get('previews', [])) for s in slots)} previews, "
-        f"total {total_bytes / 1024:.1f} KB, 0 privacy violations."
+        f"{sum(len(s.get('previews', [])) for s in slots)} previews ({total_img_bytes / 1024:.1f} KB), "
+        f"{sum(1 for s in slots if s.get('model')) + 1} GLB models ({total_glb_bytes / 1024:.1f} KB), "
+        f"0 privacy violations."
     )
     return 0
 
@@ -564,11 +1141,17 @@ def main() -> int:
         default=REPO_ROOT.parent,
         help="Directory containing the private slot worktrees (default: parent of CI repo).",
     )
-    parser.add_argument("--validate-only", action="store_true", help="Only validate existing site/data/status.json and previews.")
+    parser.add_argument(
+        "--base-fbx",
+        type=Path,
+        default=None,
+        help="Optional path to official juggernaut_econ.fbx to rebuild site/models/juggernaut_base.glb.",
+    )
+    parser.add_argument("--validate-only", action="store_true", help="Only validate existing workbench outputs.")
     args = parser.parse_args()
 
     if not args.validate_only:
-        sync(args.workspace_root)
+        sync(args.workspace_root, base_fbx=args.base_fbx)
     return validate()
 
 

@@ -2,18 +2,27 @@
   "project": {
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
-    "spec_version": "CAD/QA Gate v2.5",
-    "generated_at_utc": "2026-12-30T08:18:20Z",
+    "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
+    "generated_at_utc": "2026-12-30T08:31:00Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
+  },
+  "base_model": {
+    "path": "models/juggernaut_base.glb",
+    "size_kb": 66.1,
+    "triangles": 2010,
+    "vertices": 1074,
+    "skinned": true
   },
   "summary": {
     "total_slots": 6,
-    "sdk_passed_slots": 6,
-    "mean_3view_iou_pct": 76.18,
+    "sdk_passed_slots": 5,
+    "mean_3view_iou_pct": 76.01,
     "max_skewness_p95": 0.4474,
     "total_floating_parts": 0,
-    "preview_total_kb": 1092.9,
-    "preview_count": 12
+    "preview_total_kb": 1138.3,
+    "preview_count": 12,
+    "model_total_kb": 853.6,
+    "model_count": 7
   },
   "slots": [
     {
@@ -61,7 +70,14 @@
           "path": "previews/01_head_exploded.webp",
           "size_kb": 81.9
         }
-      ]
+      ],
+      "model": {
+        "path": "models/01_head_lod0.glb",
+        "size_kb": 173.3,
+        "triangles": 2850,
+        "vertices": 3453,
+        "skinned": true
+      }
     },
     {
       "slot_id": "02_Back",
@@ -108,7 +124,14 @@
           "path": "previews/02_back_exploded.webp",
           "size_kb": 97.4
         }
-      ]
+      ],
+      "model": {
+        "path": "models/02_back_lod0.glb",
+        "size_kb": 163.1,
+        "triangles": 2000,
+        "vertices": 3332,
+        "skinned": true
+      }
     },
     {
       "slot_id": "03_Arms",
@@ -154,7 +177,14 @@
           "path": "previews/03_arms_exploded.webp",
           "size_kb": 63.0
         }
-      ]
+      ],
+      "model": {
+        "path": "models/03_arms_lod0.glb",
+        "size_kb": 88.0,
+        "triangles": 1488,
+        "vertices": 1654,
+        "skinned": true
+      }
     },
     {
       "slot_id": "04_Legs",
@@ -166,20 +196,20 @@
       "status": "passed",
       "status_label": "R2 白模门禁通过",
       "bom_count": 7,
-      "sdk_passed": true,
-      "lod0_tris": 2000,
-      "lod1_tris": 800,
+      "sdk_passed": false,
+      "lod0_tris": 1992,
+      "lod1_tris": 792,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 84.63,
-        "side": 77.34,
-        "back_or_top": 79.29,
-        "mean": 80.42
+        "front": 81.64,
+        "side": 74.49,
+        "back_or_top": 82.04,
+        "mean": 79.39
       },
-      "skewness_p95": 0.3633,
+      "skewness_p95": 0.3544,
       "envelope_error_mm": null,
-      "envelope_note": "LoD0/1 盒差 5.49 mm",
+      "envelope_note": "LoD0/1 盒差 6.67 mm",
       "floating_count": 0,
       "resolved_items": [
         "真实 3.8–4.2 mm Coons 曲面壁厚，零空气间隙与零隐蔽面",
@@ -193,14 +223,21 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/04_legs_assembled.webp",
-          "size_kb": 78.3
+          "size_kb": 106.0
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/04_legs_exploded.webp",
-          "size_kb": 59.7
+          "size_kb": 77.4
         }
-      ]
+      ],
+      "model": {
+        "path": "models/04_legs_lod0.glb",
+        "size_kb": 109.7,
+        "triangles": 1992,
+        "vertices": 2092,
+        "skinned": true
+      }
     },
     {
       "slot_id": "05_Weapon",
@@ -246,7 +283,14 @@
           "path": "previews/05_weapon_exploded.webp",
           "size_kb": 72.8
         }
-      ]
+      ],
+      "model": {
+        "path": "models/05_weapon_lod0.glb",
+        "size_kb": 135.5,
+        "triangles": 2492,
+        "vertices": 2624,
+        "skinned": true
+      }
     },
     {
       "slot_id": "06_Ability2",
@@ -259,7 +303,7 @@
       "status_label": "R1 P0/P1 修复 · 轮廓待提升",
       "bom_count": 6,
       "sdk_passed": true,
-      "lod0_tris": null,
+      "lod0_tris": 3988,
       "lod1_tris": null,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
@@ -292,7 +336,14 @@
           "path": "previews/06_ward_exploded.webp",
           "size_kb": 62.5
         }
-      ]
+      ],
+      "model": {
+        "path": "models/06_ward_lod0.glb",
+        "size_kb": 117.9,
+        "triangles": 3988,
+        "vertices": 3996,
+        "skinned": false
+      }
     }
   ],
   "qa_gates": [
@@ -329,11 +380,17 @@
     {
       "id": "G-06",
       "name": "公开仓防膨胀与隐私",
-      "threshold": "单图 <= 180 KB · 总计 < 1.5 MB · 零本机路径",
+      "threshold": "单图 <= 180 KB · GLB <= 450 KB · 零本机路径",
       "scope": "GitHub Actions CI"
     }
   ],
   "evolution_log": [
+    {
+      "date": "2026-12-30",
+      "tag": "3D RIG",
+      "title": "Dota 2 主宰底模挂载 + 52 骨实时动作试穿上线",
+      "detail": "将官方 juggernaut_base 底模与 6 个机械熔炉槽位统一绑定至 52 骨 Dota 2 主宰骨架，支持实时换装开关、待机/疾跑/拔刀/剑刃风暴/无敌斩动作复用与 X-Ray 穿模检视。"
+    },
     {
       "date": "2026-12-30",
       "tag": "INFRA",
@@ -351,12 +408,6 @@
       "tag": "05_Weapon",
       "title": "R1 P0 缺陷清零，三视图均值 IoU 达 86.73%",
       "detail": "实现 CNC 零间隙装配、0% UV 重叠与 16.77 mm 握持净空，附带 52 骨刀光 FX 骨架。"
-    },
-    {
-      "date": "2026-12-30",
-      "tag": "02_Back",
-      "title": "R3 护喉净空与 85%+ 三视图达标",
-      "detail": "与 01_Head 护喉间隙 >= 5.47 mm 且零相交，三视图 IoU 达 85.08% / 85.51% / 85.11%，排期进入 v2.5 单零件倒角升级。"
     }
   ]
 }

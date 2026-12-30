@@ -19,7 +19,7 @@
       { label: "六槽位均值 IoU", val: fmtPct(s.mean_3view_iou_pct), cls: "gold", hint: "正交等比三视图实测" },
       { label: "全套最大 Skewness p95", val: Number(s.max_skewness_p95).toFixed(4), cls: s.max_skewness_p95 <= 0.45 ? "green" : "ember", hint: "红线阈值 <= 0.45" },
       { label: "总悬空 / 离散件", val: String(s.total_floating_parts), cls: s.total_floating_parts === 0 ? "green" : "ember", hint: "BVHTree + 拓扑连通审计" },
-      { label: "预览图包体积", val: `${s.preview_total_kb} KB`, cls: "", hint: `${s.preview_count} 张 WebP（红线 < 1500 KB）` },
+      { label: "3D GLB + 图板总重", val: `${Math.round((s.preview_total_kb || 0) + (s.model_total_kb || 0))} KB`, cls: "", hint: `${s.model_count || 7} 个 GLB (${s.model_total_kb || 0} KB) + ${s.preview_count} 图板` },
     ];
     document.getElementById("kpi-grid").innerHTML = items
       .map(
@@ -91,6 +91,10 @@
           </div>
 
           <div class="card-body">
+            <div class="card-actions-row">
+              <button class="card-3d-btn" data-focus-3d="${s.slot_id}">🧊 3D 试穿聚焦 (${s.model ? `${s.model.size_kb} KB` : "GLB"})</button>
+            </div>
+
             <div class="git-line">
               <span>${s.branch}</span>
               <span class="git-sha">@${s.commit}</span>
@@ -131,6 +135,11 @@
 
     grid.querySelectorAll("[data-open-lb]").forEach((el) => {
       el.addEventListener("click", () => openLightbox(Number(el.dataset.openLb), 0));
+    });
+    grid.querySelectorAll("[data-focus-3d]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        window.dispatchEvent(new CustomEvent("workbench:select3d", { detail: { slotId: btn.dataset.focus3d } }));
+      });
     });
   }
 
@@ -287,6 +296,7 @@
     if (!res.ok) throw new Error(`Failed to load status.json (${res.status})`);
     const data = await res.json();
     state.data = data;
+    window.__WORKBENCH_DATA__ = data;
 
     document.getElementById("project-name").textContent = data.project.name;
     document.getElementById("project-hero").textContent = data.project.hero;
@@ -298,6 +308,8 @@
     renderCards(data.slots);
     renderTable(data.slots);
     renderGatesAndLog(data);
+
+    window.dispatchEvent(new CustomEvent("workbench:data-ready", { detail: data }));
   }
 
   init().catch((err) => {

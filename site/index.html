@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Clockwork Furnace · 6-Slot CAD/QA Acceptance Workbench</title>
   <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <div class="furnace-glow" aria-hidden="true"></div>
@@ -19,7 +27,7 @@
         </div>
       </div>
       <div class="topbar-meta">
-        <span class="pill pill-gold" id="spec-version">CAD/QA Gate v2.5</span>
+        <span class="pill pill-gold" id="spec-version">CAD/QA Gate v2.5 · 52-Bone Rig</span>
         <span class="pill pill-muted" id="generated-at">同步时间加载中...</span>
       </div>
     </div>
@@ -35,12 +43,82 @@
       <div class="kpi-grid" id="kpi-grid"></div>
     </section>
 
+    <!-- Live 3D Dota 2 Base + Skinned Animation Try-On Viewport -->
+    <section class="section" id="section-3d" aria-label="实时 3D 试穿与动作复用检视器">
+      <div class="section-head section-head-wrap">
+        <div>
+          <h2>实时 3D 试穿与动作复用视口（Dota 2 主宰底模 + 52 骨蒙皮）</h2>
+          <span class="section-sub">左键旋转 · 滚轮缩放 · 右键平移 · 实时切换槽位穿戴与 Dota 2 动作（支持 0.2x 慢放与 X-Ray 查穿模）</span>
+        </div>
+        <div class="v3d-cam-bar">
+          <button class="v3d-btn" data-cam="iso">3/4 轴测</button>
+          <button class="v3d-btn" data-cam="front">正面</button>
+          <button class="v3d-btn" data-cam="side">左侧</button>
+          <button class="v3d-btn" data-cam="back">背面</button>
+          <button class="v3d-btn" id="v3d-spin">自动转台</button>
+        </div>
+      </div>
+
+      <div class="v3d-shell">
+        <div class="v3d-toolbar">
+          <div class="v3d-group">
+            <span class="v3d-label">Dota 2 动作复用</span>
+            <div class="v3d-btn-row" id="v3d-anim-bar"></div>
+          </div>
+
+          <div class="v3d-group v3d-playback">
+            <button class="v3d-btn active" id="v3d-play">⏸ 暂停</button>
+            <label class="v3d-speed-wrap">
+              <span>速度</span>
+              <input type="range" id="v3d-speed" min="0.2" max="1.5" step="0.1" value="1.0" />
+              <strong id="v3d-speed-val">1.0x</strong>
+            </label>
+          </div>
+        </div>
+
+        <div class="v3d-toolbar v3d-toolbar-sub">
+          <div class="v3d-group">
+            <span class="v3d-label">实时换装（单击穿脱 · 双击聚焦）</span>
+            <div class="v3d-btn-row">
+              <button class="v3d-btn" id="v3d-equip-all">全套穿上</button>
+              <div class="v3d-btn-row" id="v3d-equip-bar"></div>
+            </div>
+          </div>
+
+          <div class="v3d-group">
+            <span class="v3d-label">Dota 2 底模</span>
+            <div class="v3d-btn-row">
+              <button class="v3d-btn active" data-base-mode="solid">实色底模</button>
+              <button class="v3d-btn" data-base-mode="xray">X-Ray 半透</button>
+              <button class="v3d-btn" data-base-mode="hidden">隐藏底模</button>
+            </div>
+          </div>
+
+          <div class="v3d-group">
+            <span class="v3d-label">材质着色</span>
+            <div class="v3d-btn-row">
+              <button class="v3d-btn active" data-shader="brass">暗金熔炉</button>
+              <button class="v3d-btn" data-shader="clay">白模粘土</button>
+              <button class="v3d-btn" data-shader="wireframe">拓扑线框</button>
+              <button class="v3d-btn" data-shader="normal">法线检查</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="v3d-stage">
+          <div id="viewer3d-canvas" class="v3d-canvas"></div>
+          <div id="viewer3d-loading" class="v3d-loading">正在初始化 WebGL 3D 渲染管线...</div>
+          <div id="viewer3d-hud" class="v3d-hud"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Filter Controls + 6-Slot Card Matrix -->
     <section class="section" aria-label="六槽位卡片矩阵">
       <div class="section-head section-head-wrap">
         <div>
           <h2>6 槽位验收矩阵</h2>
-          <span class="section-sub">点击预览图开启高清审图灯箱（支持 装配斑马纹 / BOM 爆炸线框 切换）</span>
+          <span class="section-sub">点击预览图开启高清审图灯箱，或点击「3D 试穿聚焦」直达实时 3D 检视</span>
         </div>
         <div class="filter-bar" id="status-filters" role="group" aria-label="状态过滤">
           <button class="filter-btn active" data-filter="all">全部 (6)</button>
@@ -103,7 +181,7 @@
   <footer class="footer">
     <div class="footer-inner">
       <span>Clockwork Furnace Blademaster · Public CI &amp; QA Acceptance Workbench</span>
-      <span>Static Zero-Dependency Build · Automated via GitHub Actions Pages</span>
+      <span>Static Zero-Dependency Build · Three.js 52-Bone Real-Time Skinned Preview</span>
     </div>
   </footer>
 
@@ -132,5 +210,6 @@
   </div>
 
   <script src="app.js" defer></script>
+  <script type="module" src="viewer3d.js"></script>
 </body>
 </html>
