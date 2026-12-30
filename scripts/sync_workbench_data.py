@@ -1243,26 +1243,42 @@ def sync(
                     "size_kb": size_kb,
                 })
 
-        # Export slot baked PBR textures (color, normal, metalness, emissive)
+        # Export slot baked PBR textures ONLY if they are real UV-baked textures (not 1.4KB 4-quadrant placeholder swatches)
         slot_textures: dict[str, str] = {}
+        texture_stage = "cad_unbaked"
         mkey = SLOT_MAT_KEY.get(spec["slot_id"])
         if mkey:
             mdir = next((r / mkey for r in mat_roots if (r / mkey).is_dir()), None)
             if mdir is not None:
-                for ch, suffix in [
-                    ("color", "_color.tga"),
-                    ("normal", "_normal.tga"),
-                    ("metalness", "_metalnessMask.tga"),
-                    ("emissive", "_selfIllumMask.tga"),
-                ]:
-                    rel = _compress_texture_webp(
-                        mdir / f"{mkey}{suffix}",
-                        TEXTURES_DIR / f"{mkey}_{ch}.webp",
-                        max_dim=512,
-                        quality=86,
-                    )
-                    if rel:
-                        slot_textures[ch] = rel
+                color_dst = TEXTURES_DIR / f"{mkey}_color.webp"
+                color_rel = _compress_texture_webp(
+                    mdir / f"{mkey}_color.tga",
+                    color_dst,
+                    max_dim=512,
+                    quality=86,
+                )
+                if color_rel and color_dst.is_file() and color_dst.stat().st_size >= 8192:
+                    texture_stage = "baked_pbr"
+                    slot_textures["color"] = color_rel
+                    for ch, suffix in [
+                        ("normal", "_normal.tga"),
+                        ("metalness", "_metalnessMask.tga"),
+                        ("emissive", "_selfIllumMask.tga"),
+                    ]:
+                        rel = _compress_texture_webp(
+                            mdir / f"{mkey}{suffix}",
+                            TEXTURES_DIR / f"{mkey}_{ch}.webp",
+                            max_dim=512,
+                            quality=86,
+                        )
+                        if rel:
+                            slot_textures[ch] = rel
+                else:
+                    # Clean up placeholder swatch WebPs so CAD-stage slots never get mismatched 4-quadrant emissive blobs
+                    for ch in ("color", "normal", "metalness", "emissive"):
+                        stale = TEXTURES_DIR / f"{mkey}_{ch}.webp"
+                        if stale.is_file():
+                            stale.unlink()
 
         model_info = None
         fbx_file = wt_dir / spec["fbx_rel"]
@@ -1333,6 +1349,7 @@ def sync(
             "blockers": spec["blockers"],
             "previews": previews,
             "model": model_info,
+            "texture_stage": texture_stage,
             "textures": slot_textures,
         })
 

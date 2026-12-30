@@ -64,7 +64,7 @@
           <div class="v3d-group">
             <span class="v3d-label">英雄官方动作 (AnimationMixer)</span>
             <div class="v3d-btn-row" id="v3d-anim-bar">
-              <button class="v3d-btn active" data-hero-anim="bind">官方绑定原姿 Bind Pose</button>
+              <span class="pill pill-muted">当前仅官方 Bind Pose（需导入 Dota 2 VPK 官方动作）</span>
             </div>
             <label class="v3d-btn v3d-import-btn" for="v3d-anim-file" title="支持拖入或选择从 Dota 2 VPK 导出的官方 juggernaut.glb / .fbx 动作包">
               ＋ 导入官方动作 (.glb / .fbx)
@@ -83,13 +83,14 @@
         </div>
 
         <div class="v3d-notice" id="v3d-anim-notice">
-          已移除所有程序化假动作。当前英雄为 Valve 官方 <code>juggernaut_econ.fbx</code> 52 骨绑定原姿（公开工坊参考包不含 <code>.vanim_c</code> 动画）；可将 Dota 2 VPK 经 Source 2 Viewer 导出的官方 <code>juggernaut.glb</code> / <code>.fbx</code> 直接拖入下方 3D 视口或点击右上角按钮导入，立即驱动底模与 6 槽位皮肤。
+          英雄动作说明：Valve 公开工坊参考包 <code>juggernaut_econ.fbx</code> 仅含 52 骨绑定原姿、不含 <code>.vanim_c</code> 动作，因此未导入官方动作前英雄保持静止；请将 Dota 2 VPK 经 Source 2 Viewer 导出的官方 <code>juggernaut.glb</code> / <code>.fbx</code> 拖入视口或点击右上角导入。右侧 <code>06_Ability2</code> 治疗守卫已内置 6 轨实导 FBX 动画，点击下方按钮可立即播放。
         </div>
 
         <div class="v3d-toolbar v3d-toolbar-sub">
           <div class="v3d-group">
             <span class="v3d-label">06_Ability2 守卫实导动画 (FBX 6 轨)</span>
             <div class="v3d-btn-row" id="v3d-ward-anim-bar"></div>
+            <button class="v3d-btn" id="v3d-focus-ward">聚焦守卫</button>
           </div>
         </div>
 

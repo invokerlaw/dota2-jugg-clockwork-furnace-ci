@@ -48,12 +48,12 @@ class Workbench3DViewer {
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.05, 40);
-    this.camera.position.set(1.55, 1.38, 2.35);
+    this.camera.position.set(1.75, 1.44, 2.75);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
-    this.controls.target.set(0, 0.96, 0);
+    this.controls.target.set(0.28, 0.96, 0);
     this.controls.minDistance = 0.45;
     this.controls.maxDistance = 8.0;
     this.controls.maxPolarAngle = Math.PI * 0.54;
@@ -244,6 +244,11 @@ class Workbench3DViewer {
         this._updateHud();
       });
     }
+
+    const focusWard = document.getElementById("v3d-focus-ward");
+    if (focusWard) {
+      focusWard.addEventListener("click", () => this.focusOnSlot("06_Ability2"));
+    }
   }
 
   _wireAnimImport() {
@@ -375,6 +380,11 @@ class Workbench3DViewer {
     const animBar = document.getElementById("v3d-anim-bar");
     if (!animBar) return;
 
+    if (this.heroClips.size === 0) {
+      animBar.innerHTML = `<span class="pill pill-muted">当前仅官方 Bind Pose（需导入 Dota 2 VPK 官方动作）</span>`;
+      return;
+    }
+
     const buttons = [
       `<button class="v3d-btn ${this.state.heroAnim === "bind" ? "active" : ""}" data-hero-anim="bind">官方绑定原姿 Bind Pose</button>`,
       ...Array.from(this.heroClips.keys()).map(
@@ -397,8 +407,13 @@ class Workbench3DViewer {
     this._resetHeroBones();
 
     if (clipName !== "bind" && this.heroMixer && this.heroClips.has(clipName)) {
+      if (!this.state.playing) {
+        this.state.playing = true;
+        const playBtn = document.getElementById("v3d-play");
+        if (playBtn) playBtn.textContent = "⏸ 暂停";
+      }
       const action = this.heroMixer.clipAction(this.heroClips.get(clipName));
-      action.reset().play();
+      action.stop().reset().play();
       this.heroActiveAction = action;
     }
 
@@ -428,6 +443,12 @@ class Workbench3DViewer {
 
   playWardClip(clipName) {
     this.state.wardAnim = clipName;
+    const wardEntry = this.slotEntries.get("06_Ability2");
+    if (wardEntry && !wardEntry.visible) {
+      wardEntry.visible = true;
+      wardEntry.mesh.visible = true;
+      this._syncEquipButtons();
+    }
     if (this.wardActiveAction) {
       this.wardActiveAction.stop();
       this.wardActiveAction = null;
@@ -442,8 +463,13 @@ class Workbench3DViewer {
     }
 
     if (clipName !== "bind" && this.wardMixer && this.wardClips.has(clipName)) {
+      if (!this.state.playing) {
+        this.state.playing = true;
+        const playBtn = document.getElementById("v3d-play");
+        if (playBtn) playBtn.textContent = "⏸ 暂停";
+      }
       const action = this.wardMixer.clipAction(this.wardClips.get(clipName));
-      action.reset().play();
+      action.stop().reset().play();
       this.wardActiveAction = action;
     }
 
@@ -663,23 +689,33 @@ class Workbench3DViewer {
     for (const [slotId, entry] of this.slotEntries.entries()) {
       const mode = this.state.shader;
       if (mode === "pbr") {
-        const t = entry.meta.textures || {};
-        const map = t.color ? this._loadTex(t.color, true) : null;
-        const normalMap = t.normal ? this._loadTex(t.normal, false) : null;
-        const metalnessMap = t.metalness ? this._loadTex(t.metalness, false) : null;
-        const emissiveMap = t.emissive ? this._loadTex(t.emissive, true) : null;
-        entry.mesh.material = new THREE.MeshStandardMaterial({
-          color: map ? 0xffffff : (SLOT_COLORS[slotId] || 0xd49a3a),
-          map,
-          normalMap,
-          normalScale: new THREE.Vector2(1.0, 1.0),
-          metalnessMap,
-          metalness: metalnessMap ? 0.9 : 0.72,
-          roughness: 0.42,
-          emissive: emissiveMap ? new THREE.Color(0xff9244) : new THREE.Color(0x000000),
-          emissiveMap,
-          emissiveIntensity: emissiveMap ? 1.5 : 0.0,
-        });
+        const isBaked = entry.meta.texture_stage === "baked_pbr" && entry.meta.textures?.color;
+        if (isBaked) {
+          const t = entry.meta.textures;
+          const map = this._loadTex(t.color, true);
+          const normalMap = t.normal ? this._loadTex(t.normal, false) : null;
+          const metalnessMap = t.metalness ? this._loadTex(t.metalness, false) : null;
+          const emissiveMap = t.emissive ? this._loadTex(t.emissive, true) : null;
+          entry.mesh.material = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            map,
+            normalMap,
+            normalScale: new THREE.Vector2(1.0, 1.0),
+            metalnessMap,
+            metalness: metalnessMap ? 0.9 : 0.75,
+            roughness: 0.40,
+            emissive: emissiveMap ? new THREE.Color(0xff8a3d) : new THREE.Color(0x000000),
+            emissiveMap,
+            emissiveIntensity: emissiveMap ? 1.15 : 0.0,
+          });
+        } else {
+          // CAD-stage slots without baked UV textures yet: clean gunmetal-brass PBR (no broken placeholder swatch)
+          entry.mesh.material = new THREE.MeshStandardMaterial({
+            color: SLOT_COLORS[slotId] || 0xc99642,
+            roughness: 0.34,
+            metalness: 0.76,
+          });
+        }
       } else if (mode === "clay") {
         entry.mesh.material = new THREE.MeshStandardMaterial({
           color: 0xdce1e8,
@@ -751,8 +787,8 @@ class Workbench3DViewer {
       this.controls.target.set(...t);
       this.camera.position.set(0, 1.18, -2.75);
     } else {
-      this.controls.target.set(...t);
-      this.camera.position.set(1.55, 1.38, 2.35);
+      this.controls.target.set(0.28, 0.96, 0);
+      this.camera.position.set(1.75, 1.44, 2.75);
     }
     this.controls.update();
   }
