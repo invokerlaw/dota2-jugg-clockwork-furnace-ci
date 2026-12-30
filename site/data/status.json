@@ -3,24 +3,30 @@
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
     "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
-    "generated_at_utc": "2026-12-30T08:55:21Z",
+    "generated_at_utc": "2026-12-30T09:11:40Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
   },
   "base_model": {
     "path": "models/juggernaut_base.glb",
-    "size_kb": 66.1,
-    "skinned": true
+    "size_kb": 85.4,
+    "triangles": 2010,
+    "vertices": 1285,
+    "skinned": true,
+    "textures": {
+      "color": "textures/juggernaut_base_color.webp",
+      "normal": "textures/juggernaut_base_normal.webp"
+    }
   },
   "hero_anim_pack": null,
   "summary": {
     "total_slots": 6,
-    "sdk_passed_slots": 4,
-    "mean_3view_iou_pct": 76.67,
-    "max_skewness_p95": 0.5074,
-    "total_floating_parts": 0,
-    "preview_total_kb": 1138.3,
+    "sdk_passed_slots": 3,
+    "mean_3view_iou_pct": 76.25,
+    "max_skewness_p95": 0.463,
+    "total_floating_parts": 2,
+    "preview_total_kb": 1143.1,
     "preview_count": 12,
-    "model_total_kb": 947.1,
+    "model_total_kb": 1211.5,
     "model_count": 7
   },
   "slots": [
@@ -35,17 +41,17 @@
       "status_label": "CAD BOM 已过审 · W4 收口中",
       "bom_count": 10,
       "sdk_passed": false,
-      "lod0_tris": 2828,
-      "lod1_tris": 1224,
+      "lod0_tris": 3372,
+      "lod1_tris": 1576,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 82.76,
-        "side": 67.61,
+        "front": 79.36,
+        "side": 73.42,
         "back_or_top": null,
-        "mean": 75.19
+        "mean": 76.39
       },
-      "skewness_p95": 0.5074,
+      "skewness_p95": 0.463,
       "envelope_error_mm": null,
       "envelope_note": "Rig Envelope OK (0 err)",
       "floating_count": 0,
@@ -62,20 +68,26 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/01_head_assembled.webp",
-          "size_kb": 139.3
+          "size_kb": 137.0
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/01_head_exploded.webp",
-          "size_kb": 84.5
+          "size_kb": 83.1
         }
       ],
       "model": {
         "path": "models/01_head_lod0.glb",
-        "size_kb": 155.6,
-        "triangles": 2828,
-        "vertices": 3044,
+        "size_kb": 232.9,
+        "triangles": 3372,
+        "vertices": 4034,
         "skinned": true
+      },
+      "textures": {
+        "color": "textures/jugg_mecha_head_color.webp",
+        "normal": "textures/jugg_mecha_head_normal.webp",
+        "metalness": "textures/jugg_mecha_head_metalness.webp",
+        "emissive": "textures/jugg_mecha_head_emissive.webp"
       }
     },
     {
@@ -126,10 +138,16 @@
       ],
       "model": {
         "path": "models/02_back_lod0.glb",
-        "size_kb": 163.1,
+        "size_kb": 202.9,
         "triangles": 2000,
-        "vertices": 3332,
+        "vertices": 3600,
         "skinned": true
+      },
+      "textures": {
+        "color": "textures/jugg_mecha_back_color.webp",
+        "normal": "textures/jugg_mecha_back_normal.webp",
+        "metalness": "textures/jugg_mecha_back_metalness.webp",
+        "emissive": "textures/jugg_mecha_back_emissive.webp"
       }
     },
     {
@@ -142,21 +160,21 @@
       "status": "in_progress",
       "status_label": "v2.5 去砖化重构完成 · 送审中",
       "bom_count": 7,
-      "sdk_passed": true,
-      "lod0_tris": 1488,
+      "sdk_passed": false,
+      "lod0_tris": 1480,
       "lod1_tris": 600,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 79.32,
-        "side": 75.03,
-        "back_or_top": 80.23,
-        "mean": 78.19
+        "front": 76.68,
+        "side": 75.8,
+        "back_or_top": 78.2,
+        "mean": 76.89
       },
-      "skewness_p95": 0.2151,
-      "envelope_error_mm": 1.492,
-      "envelope_note": "p95 1.492 mm (<=2.0)",
-      "floating_count": 0,
+      "skewness_p95": 0.4279,
+      "envelope_error_mm": 7.129,
+      "envelope_note": "p95 7.129 mm (<=2.0)",
+      "floating_count": 2,
       "resolved_items": [
         "v2.5 抗粗糙重构：16 段肩甲弧面 + 双 8 段液压管 + 45° 加权法线",
         "HiPoly→LoD0 包络误差 p95 = 1.492 mm（均值 0.916 mm <= 2.0 mm）",
@@ -169,20 +187,26 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/03_arms_assembled.webp",
-          "size_kb": 82.8
+          "size_kb": 87.6
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/03_arms_exploded.webp",
-          "size_kb": 63.0
+          "size_kb": 64.8
         }
       ],
       "model": {
         "path": "models/03_arms_lod0.glb",
-        "size_kb": 88.0,
-        "triangles": 1488,
-        "vertices": 1654,
+        "size_kb": 119.9,
+        "triangles": 1480,
+        "vertices": 2026,
         "skinned": true
+      },
+      "textures": {
+        "color": "textures/jugg_mecha_arms_color.webp",
+        "normal": "textures/jugg_mecha_arms_normal.webp",
+        "metalness": "textures/jugg_mecha_arms_metalness.webp",
+        "emissive": "textures/jugg_mecha_arms_emissive.webp"
       }
     },
     {
@@ -196,19 +220,19 @@
       "status_label": "R2 白模门禁通过",
       "bom_count": 7,
       "sdk_passed": false,
-      "lod0_tris": 1992,
-      "lod1_tris": 800,
+      "lod0_tris": 1988,
+      "lod1_tris": 764,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 86.23,
-        "side": 70.19,
-        "back_or_top": 86.5,
-        "mean": 80.97
+        "front": 84.27,
+        "side": 68.51,
+        "back_or_top": 84.68,
+        "mean": 79.15
       },
-      "skewness_p95": 0.3848,
+      "skewness_p95": 0.3698,
       "envelope_error_mm": null,
-      "envelope_note": "LoD0/1 盒差 17.64 mm",
+      "envelope_note": "LoD0/1 盒差 7.13 mm",
       "floating_count": 0,
       "resolved_items": [
         "真实 3.8–4.2 mm Coons 曲面壁厚，零空气间隙与零隐蔽面",
@@ -222,20 +246,26 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/04_legs_assembled.webp",
-          "size_kb": 104.3
+          "size_kb": 104.1
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/04_legs_exploded.webp",
-          "size_kb": 76.3
+          "size_kb": 75.3
         }
       ],
       "model": {
         "path": "models/04_legs_lod0.glb",
-        "size_kb": 109.9,
-        "triangles": 1992,
-        "vertices": 2096,
+        "size_kb": 128.0,
+        "triangles": 1988,
+        "vertices": 2128,
         "skinned": true
+      },
+      "textures": {
+        "color": "textures/jugg_mecha_legs_color.webp",
+        "normal": "textures/jugg_mecha_legs_normal.webp",
+        "metalness": "textures/jugg_mecha_legs_metalness.webp",
+        "emissive": "textures/jugg_mecha_legs_emissive.webp"
       }
     },
     {
@@ -249,19 +279,19 @@
       "status_label": "R1 P0 清零 · 标杆精修中",
       "bom_count": 7,
       "sdk_passed": true,
-      "lod0_tris": 2492,
+      "lod0_tris": 2496,
       "lod1_tris": 1000,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 88.79,
-        "side": 85.76,
-        "back_or_top": 85.63,
-        "mean": 86.73
+        "front": 88.44,
+        "side": 85.14,
+        "back_or_top": 84.89,
+        "mean": 86.16
       },
       "skewness_p95": 0.4323,
       "envelope_error_mm": null,
-      "envelope_note": "握持净空 16.77 mm",
+      "envelope_note": "握持净空 16.22 mm",
       "floating_count": 0,
       "resolved_items": [
         "三视图等比均值 IoU 达 86.73%（前刃 88.79% / 侧 85.76% / 背 85.63%）",
@@ -275,20 +305,26 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/05_weapon_assembled.webp",
-          "size_kb": 73.8
+          "size_kb": 78.1
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/05_weapon_exploded.webp",
-          "size_kb": 72.8
+          "size_kb": 71.6
         }
       ],
       "model": {
         "path": "models/05_weapon_lod0.glb",
-        "size_kb": 135.5,
-        "triangles": 2492,
-        "vertices": 2624,
+        "size_kb": 162.3,
+        "triangles": 2496,
+        "vertices": 2743,
         "skinned": true
+      },
+      "textures": {
+        "color": "textures/jugg_mecha_weapon_color.webp",
+        "normal": "textures/jugg_mecha_weapon_normal.webp",
+        "metalness": "textures/jugg_mecha_weapon_metalness.webp",
+        "emissive": "textures/jugg_mecha_weapon_emissive.webp"
       }
     },
     {
@@ -338,9 +374,9 @@
       ],
       "model": {
         "path": "models/06_ward_lod0.glb",
-        "size_kb": 228.9,
+        "size_kb": 280.1,
         "triangles": 3968,
-        "vertices": 4050,
+        "vertices": 4432,
         "skinned": true,
         "anim_clips": [
           "ACT_DOTA_IDLE",
@@ -350,6 +386,12 @@
           "ACT_DOTA_CAPTURE",
           "ACT_DOTA_DIE"
         ]
+      },
+      "textures": {
+        "color": "textures/jugg_mecha_ward_color.webp",
+        "normal": "textures/jugg_mecha_ward_normal.webp",
+        "metalness": "textures/jugg_mecha_ward_metalness.webp",
+        "emissive": "textures/jugg_mecha_ward_emissive.webp"
       }
     }
   ],

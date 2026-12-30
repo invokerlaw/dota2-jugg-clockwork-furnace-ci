@@ -29,6 +29,7 @@ SITE_DIR = REPO_ROOT / "site"
 DATA_PATH = SITE_DIR / "data" / "status.json"
 PREVIEWS_DIR = SITE_DIR / "previews"
 MODELS_DIR = SITE_DIR / "models"
+TEXTURES_DIR = SITE_DIR / "textures"
 
 MAX_SINGLE_IMG_KB = 180
 CI_HARD_LIMIT_KB = 250
@@ -561,6 +562,7 @@ def _fbx_to_glb(
 
     positions: list[float] = []
     normals: list[float] = []
+    uvs_out: list[float] = []
     joints_u8: list[int] = []
     weights_f32: list[float] = []
     indices: list[int] = []
@@ -574,6 +576,10 @@ def _fbx_to_glb(
         norm_idx = None
         norm_map = "ByPolygonVertex"
         norm_ref = "Direct"
+        uv_arr = None
+        uv_idx = None
+        uv_map = "ByPolygonVertex"
+        uv_ref = "Direct"
 
         for g in child[2]:
             if g[0] == "Vertices":
@@ -590,6 +596,16 @@ def _fbx_to_glb(
                         norm_arr = ln[1][0]
                     elif ln[0] == "NormalsIndex" and ln[1]:
                         norm_idx = ln[1][0]
+            elif g[0] == "LayerElementUV" and uv_arr is None:
+                for lu in g[2]:
+                    if lu[0] == "MappingInformationType" and lu[1]:
+                        uv_map = str(lu[1][0])
+                    elif lu[0] == "ReferenceInformationType" and lu[1]:
+                        uv_ref = str(lu[1][0])
+                    elif lu[0] == "UV" and lu[1]:
+                        uv_arr = lu[1][0]
+                    elif lu[0] == "UVIndex" and lu[1]:
+                        uv_idx = lu[1][0]
 
         if not verts or not poly_idx:
             continue
@@ -626,6 +642,20 @@ def _fbx_to_glb(
                 return _normalize3(float(nx), float(nz), float(-ny))
             return _normalize3(float(nx), float(ny), float(nz))
 
+        def get_uv_gltf(vi: int, pv_i: int) -> tuple[float, float]:
+            if not uv_arr:
+                return (0.0, 0.0)
+            if uv_map == "ByPolygonVertex":
+                ui = uv_idx[pv_i] if (uv_ref == "IndexToDirect" and uv_idx and pv_i < len(uv_idx)) else pv_i
+            elif uv_map == "ByVertice":
+                ui = uv_idx[vi] if (uv_ref == "IndexToDirect" and uv_idx and vi < len(uv_idx)) else vi
+            else:
+                return (0.0, 0.0)
+            if ui < 0 or ui * 2 + 1 >= len(uv_arr):
+                return (0.0, 0.0)
+            # glTF 2.0 UV origin is top-left (V = 1.0 - FBX_V)
+            return (float(uv_arr[ui * 2]), 1.0 - float(uv_arr[ui * 2 + 1]))
+
         def get_skin4(vi: int) -> tuple[tuple[int, int, int, int], tuple[float, float, float, float]]:
             pairs = sorted(geom_weights[gid].get(vi, []), key=lambda x: x[1], reverse=True)[:4]
             if not pairs:
@@ -657,11 +687,13 @@ def _fbx_to_glb(
             for vi, pv_i in poly:
                 px, py, pz = get_pos_yup(vi)
                 nx, ny, nz = get_norm_yup(vi, pv_i, face_n)
+                u, v = get_uv_gltf(vi, pv_i)
                 if skinned:
                     j4, w4 = get_skin4(vi)
                     key = (
                         round(px * 10000), round(py * 10000), round(pz * 10000),
                         round(nx * 1000), round(ny * 1000), round(nz * 1000),
+                        round(u * 10000), round(v * 10000),
                         j4, tuple(round(w * 1000) for w in w4),
                     )
                 else:
@@ -669,6 +701,7 @@ def _fbx_to_glb(
                     key = (
                         round(px * 10000), round(py * 10000), round(pz * 10000),
                         round(nx * 1000), round(ny * 1000), round(nz * 1000),
+                        round(u * 10000), round(v * 10000),
                     )
                 out_i = vert_map.get(key)
                 if out_i is None:
@@ -676,6 +709,7 @@ def _fbx_to_glb(
                     vert_map[key] = out_i
                     positions.extend((px, py, pz))
                     normals.extend((nx, ny, nz))
+                    uvs_out.extend((u, v))
                     if skinned:
                         joints_u8.extend(j4)
                         weights_f32.extend(w4)
@@ -697,24 +731,27 @@ def _fbx_to_glb(
 
     pos_bytes = pad4(struct.pack(f"<{len(positions)}f", *positions))
     norm_bytes = pad4(struct.pack(f"<{len(normals)}f", *normals))
+    uv_bytes = pad4(struct.pack(f"<{len(uvs_out)}f", *uvs_out))
     use_u32 = v_count > 65535
     idx_fmt = f"<{i_count}I" if use_u32 else f"<{i_count}H"
     idx_comp_type = 5125 if use_u32 else 5123
     idx_bytes = pad4(struct.pack(idx_fmt, *indices))
 
-    bin_parts = [pos_bytes, norm_bytes, idx_bytes]
+    bin_parts = [pos_bytes, norm_bytes, idx_bytes, uv_bytes]
     buffer_views = [
         {"buffer": 0, "byteOffset": 0, "byteLength": len(positions) * 4, "target": 34962},
         {"buffer": 0, "byteOffset": len(pos_bytes), "byteLength": len(normals) * 4, "target": 34962},
         {"buffer": 0, "byteOffset": len(pos_bytes) + len(norm_bytes), "byteLength": i_count * (4 if use_u32 else 2), "target": 34963},
+        {"buffer": 0, "byteOffset": len(pos_bytes) + len(norm_bytes) + len(idx_bytes), "byteLength": len(uvs_out) * 4, "target": 34962},
     ]
     xs, ys, zs = positions[0::3], positions[1::3], positions[2::3]
     accessors: list[dict[str, Any]] = [
         {"bufferView": 0, "componentType": 5126, "count": v_count, "type": "VEC3", "min": [min(xs), min(ys), min(zs)], "max": [max(xs), max(ys), max(zs)]},
         {"bufferView": 1, "componentType": 5126, "count": v_count, "type": "VEC3"},
         {"bufferView": 2, "componentType": idx_comp_type, "count": i_count, "type": "SCALAR"},
+        {"bufferView": 3, "componentType": 5126, "count": v_count, "type": "VEC2"},
     ]
-    prim_attrs: dict[str, int] = {"POSITION": 0, "NORMAL": 1}
+    prim_attrs: dict[str, int] = {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 3}
 
     gltf_nodes: list[dict[str, Any]] = [{"mesh": 0, "name": mesh_name}]
     scene_roots = [0]
@@ -1076,6 +1113,35 @@ def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _compress_texture_webp(src: Path, dst: Path, max_dim: int = 512, quality: int = 86) -> str | None:
+    if not src.is_file():
+        return None
+    from PIL import Image
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src) as img:
+        if img.mode not in ("RGB", "RGBA"):
+            img = img.convert("RGB")
+        elif img.mode == "RGBA":
+            img = img.convert("RGB")
+        w, h = img.size
+        if max(w, h) > max_dim:
+            scale = max_dim / max(w, h)
+            img = img.resize((max(64, int(w * scale)), max(64, int(h * scale))), Image.Resampling.LANCZOS)
+        img.save(dst, format="WEBP", quality=quality, method=6)
+    return f"textures/{dst.name}"
+
+
+SLOT_MAT_KEY = {
+    "01_Head": "jugg_mecha_head",
+    "02_Back": "jugg_mecha_back",
+    "03_Arms": "jugg_mecha_arms",
+    "04_Legs": "jugg_mecha_legs",
+    "05_Weapon": "jugg_mecha_weapon",
+    "06_Ability2": "jugg_mecha_ward",
+}
+
+
 def sync(
     workspace_root: Path,
     base_fbx: Path | None = None,
@@ -1083,9 +1149,10 @@ def sync(
 ) -> dict[str, Any]:
     PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    TEXTURES_DIR.mkdir(parents=True, exist_ok=True)
     DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    # Export or reuse Dota 2 Juggernaut official base body GLB (skinned on 52 bones)
+    # Export or reuse Dota 2 Juggernaut official base body GLB (skinned on 52 bones + UVs)
     base_glb = MODELS_DIR / "juggernaut_base.glb"
     base_model_info: dict[str, Any] | None = None
     if base_fbx and base_fbx.is_file():
@@ -1106,6 +1173,28 @@ def sync(
             "skinned": True,
         }
 
+    # Export official Valve juggernaut_base textures if base_fbx is provided (or reuse existing)
+    if base_model_info is not None:
+        base_tex: dict[str, str] = {}
+        if base_fbx and base_fbx.is_file():
+            bmat_dir = base_fbx.parent / "materials" / "base"
+            for ch, src_name, dst_name in [
+                ("color", "__juggernaut_base_color.tga", "juggernaut_base_color.webp"),
+                ("normal", "__juggernaut_base_normal.tga", "juggernaut_base_normal.webp"),
+            ]:
+                rel = _compress_texture_webp(bmat_dir / src_name, TEXTURES_DIR / dst_name, max_dim=512, quality=86)
+                if rel:
+                    base_tex[ch] = rel
+        else:
+            for ch, dst_name in [
+                ("color", "juggernaut_base_color.webp"),
+                ("normal", "juggernaut_base_normal.webp"),
+            ]:
+                if (TEXTURES_DIR / dst_name).is_file():
+                    base_tex[ch] = f"textures/{dst_name}"
+        if base_tex:
+            base_model_info["textures"] = base_tex
+
     # Optional official Dota 2 hero animation pack (.glb exported from Dota 2 VPK via Source 2 Viewer)
     hero_anim_dst = MODELS_DIR / "juggernaut_anims.glb"
     hero_anim_pack: dict[str, Any] | None = None
@@ -1118,6 +1207,10 @@ def sync(
         }
 
     ward_anim_dir = workspace_root / "dota2-jugg-clockwork-furnace" / "dist" / "fbx" / "ward_anims"
+    mat_roots = [
+        workspace_root / "dota2-jugg-clockwork-furnace-wt-relay-3d" / "dist" / "materials",
+        workspace_root / "dota2-jugg-clockwork-furnace" / "dist" / "materials",
+    ]
 
     slots_payload = []
     total_preview_kb = 0.0
@@ -1149,6 +1242,27 @@ def sync(
                     "path": f"previews/{out_name}",
                     "size_kb": size_kb,
                 })
+
+        # Export slot baked PBR textures (color, normal, metalness, emissive)
+        slot_textures: dict[str, str] = {}
+        mkey = SLOT_MAT_KEY.get(spec["slot_id"])
+        if mkey:
+            mdir = next((r / mkey for r in mat_roots if (r / mkey).is_dir()), None)
+            if mdir is not None:
+                for ch, suffix in [
+                    ("color", "_color.tga"),
+                    ("normal", "_normal.tga"),
+                    ("metalness", "_metalnessMask.tga"),
+                    ("emissive", "_selfIllumMask.tga"),
+                ]:
+                    rel = _compress_texture_webp(
+                        mdir / f"{mkey}{suffix}",
+                        TEXTURES_DIR / f"{mkey}_{ch}.webp",
+                        max_dim=512,
+                        quality=86,
+                    )
+                    if rel:
+                        slot_textures[ch] = rel
 
         model_info = None
         fbx_file = wt_dir / spec["fbx_rel"]
@@ -1219,6 +1333,7 @@ def sync(
             "blockers": spec["blockers"],
             "previews": previews,
             "model": model_info,
+            "textures": slot_textures,
         })
 
     payload = {

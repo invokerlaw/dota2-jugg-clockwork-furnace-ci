@@ -62,6 +62,9 @@ class Workbench3DViewer {
 
     this.gltfLoader = new GLTFLoader();
     this.fbxLoader = new FBXLoader();
+    this.textureLoader = new THREE.TextureLoader();
+    this.texCache = new Map();
+    this.baseTextures = null;
 
     this.heroGroup = new THREE.Group();
     this.scene.add(this.heroGroup);
@@ -96,7 +99,7 @@ class Workbench3DViewer {
       wardAnim: "ACT_DOTA_IDLE",
       playing: true,
       speed: 1.0,
-      shader: "brass",
+      shader: "pbr",
       baseMode: "solid",
       autoSpin: false,
       focusSlot: "all",
@@ -479,6 +482,7 @@ class Workbench3DViewer {
           }
         });
         this.heroMixer = new THREE.AnimationMixer(this.heroRoot);
+        this.baseTextures = data.base_model.textures || null;
         this._applyBaseMaterial();
       }
 
@@ -611,6 +615,20 @@ class Workbench3DViewer {
     });
   }
 
+  _loadTex(relPath, isColor = false) {
+    if (!relPath) return null;
+    const key = `${relPath}|${isColor ? "srgb" : "lin"}`;
+    if (this.texCache.has(key)) return this.texCache.get(key);
+    const tex = this.textureLoader.load(`./${relPath}`);
+    tex.flipY = false;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    this.texCache.set(key, tex);
+    return tex;
+  }
+
   _applyBaseMaterial() {
     if (!this.baseMesh) return;
     if (this.state.baseMode === "hidden") {
@@ -628,9 +646,14 @@ class Workbench3DViewer {
         depthWrite: false,
       });
     } else {
+      const map = this.baseTextures?.color ? this._loadTex(this.baseTextures.color, true) : null;
+      const normalMap = this.baseTextures?.normal ? this._loadTex(this.baseTextures.normal, false) : null;
       this.baseMesh.material = new THREE.MeshStandardMaterial({
-        color: 0x8b6752,
-        roughness: 0.72,
+        color: map ? 0xffffff : 0x8b6752,
+        map,
+        normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.68,
         metalness: 0.08,
       });
     }
@@ -639,7 +662,25 @@ class Workbench3DViewer {
   _applySlotMaterials() {
     for (const [slotId, entry] of this.slotEntries.entries()) {
       const mode = this.state.shader;
-      if (mode === "clay") {
+      if (mode === "pbr") {
+        const t = entry.meta.textures || {};
+        const map = t.color ? this._loadTex(t.color, true) : null;
+        const normalMap = t.normal ? this._loadTex(t.normal, false) : null;
+        const metalnessMap = t.metalness ? this._loadTex(t.metalness, false) : null;
+        const emissiveMap = t.emissive ? this._loadTex(t.emissive, true) : null;
+        entry.mesh.material = new THREE.MeshStandardMaterial({
+          color: map ? 0xffffff : (SLOT_COLORS[slotId] || 0xd49a3a),
+          map,
+          normalMap,
+          normalScale: new THREE.Vector2(1.0, 1.0),
+          metalnessMap,
+          metalness: metalnessMap ? 0.9 : 0.72,
+          roughness: 0.42,
+          emissive: emissiveMap ? new THREE.Color(0xff9244) : new THREE.Color(0x000000),
+          emissiveMap,
+          emissiveIntensity: emissiveMap ? 1.5 : 0.0,
+        });
+      } else if (mode === "clay") {
         entry.mesh.material = new THREE.MeshStandardMaterial({
           color: 0xdce1e8,
           roughness: 0.56,
