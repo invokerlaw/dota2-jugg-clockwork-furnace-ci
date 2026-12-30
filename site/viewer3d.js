@@ -42,6 +42,7 @@ class Workbench3DViewer {
     this.timelineEl = document.getElementById("v3d-timeline");
     this.timeReadoutEl = document.getElementById("v3d-time-readout");
     this.isScrubbing = false;
+    this.scrubAtEnd = false;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -237,12 +238,18 @@ class Workbench3DViewer {
     }
 
     if (this.timelineEl) {
+      const endScrub = () => {
+        this.isScrubbing = false;
+      };
       const scrubTo = (normVal) => {
         if (!this.heroActiveAction || !this.heroMixer) return;
         const clip = this.heroActiveAction.getClip();
         const dur = clip?.duration || 0;
         if (dur <= 0) return;
-        const targetTime = Math.max(0, Math.min(dur, normVal * dur));
+        const clampedNorm = Math.max(0, Math.min(1, Number.isFinite(normVal) ? normVal : 0));
+        const atEnd = clampedNorm >= 1 - 1e-6;
+        this.scrubAtEnd = atEnd;
+        const targetTime = atEnd ? Math.max(0, dur - 1e-4) : clampedNorm * dur;
         this.heroActiveAction.time = targetTime;
         this.heroMixer.update(0);
         this._syncTimelineUi();
@@ -250,9 +257,10 @@ class Workbench3DViewer {
       this.timelineEl.addEventListener("pointerdown", () => {
         this.isScrubbing = true;
       });
-      window.addEventListener("pointerup", () => {
-        this.isScrubbing = false;
-      });
+      window.addEventListener("pointerup", endScrub);
+      window.addEventListener("pointercancel", endScrub);
+      window.addEventListener("blur", endScrub);
+      this.timelineEl.addEventListener("change", endScrub);
       this.timelineEl.addEventListener("input", () => {
         scrubTo(parseFloat(this.timelineEl.value));
       });
@@ -467,9 +475,13 @@ class Workbench3DViewer {
     const clipNames = Array.from(this.heroClips.keys());
 
     if (this.animSelectEl) {
-      if (clipNames.length === 0) {
-        this.animSelectEl.innerHTML = `<option value="bind">Bind Pose · 官方绑定原姿</option>`;
-      } else {
+      const selectFrag = document.createDocumentFragment();
+      const bindOpt = document.createElement("option");
+      bindOpt.value = "bind";
+      bindOpt.textContent = "Bind Pose · 官方绑定原姿";
+      selectFrag.appendChild(bindOpt);
+
+      if (clipNames.length > 0) {
         const grouped = new Map();
         for (const name of clipNames) {
           const meta = this.heroClipMetaById.get(name);
@@ -477,39 +489,48 @@ class Workbench3DViewer {
           if (!grouped.has(cat)) grouped.set(cat, []);
           grouped.get(cat).push({ name, meta });
         }
-        let html = `<option value="bind">Bind Pose · 官方绑定原姿</option>`;
         for (const [cat, items] of grouped.entries()) {
-          const catTitle = CATEGORY_LABELS[cat] || "其他动作";
-          html += `<optgroup label="${catTitle}">`;
+          const grp = document.createElement("optgroup");
+          grp.label = CATEGORY_LABELS[cat] || "其他动作";
           for (const { name, meta } of items) {
+            const opt = document.createElement("option");
+            opt.value = name;
             const dur = meta ? ` (${meta.duration_sec.toFixed(2)}s)` : "";
-            html += `<option value="${name}">${this._getClipLabel(name)}${dur}</option>`;
+            opt.textContent = `${this._getClipLabel(name)}${dur}`;
+            grp.appendChild(opt);
           }
-          html += `</optgroup>`;
+          selectFrag.appendChild(grp);
         }
-        this.animSelectEl.innerHTML = html;
-        this.animSelectEl.value = this.state.heroAnim;
       }
+      this.animSelectEl.replaceChildren(selectFrag);
+      this.animSelectEl.value = this.state.heroAnim;
     }
 
     if (!animBar) return;
 
     if (clipNames.length === 0) {
-      animBar.innerHTML = `<span class="pill pill-muted">当前仅官方 Bind Pose（可导入 .glb / .fbx 动作包）</span>`;
+      const pill = document.createElement("span");
+      pill.className = "pill pill-muted";
+      pill.textContent = "当前仅官方 Bind Pose（可导入 .glb / .fbx 动作包）";
+      animBar.replaceChildren(pill);
       return;
     }
 
-    const buttons = [
-      `<button class="v3d-btn ${this.state.heroAnim === "bind" ? "active" : ""}" data-hero-anim="bind">Bind Pose</button>`,
-      ...clipNames.map((name) => {
-        const label = this._getClipLabel(name);
-        return `<button class="v3d-btn ${this.state.heroAnim === name ? "active" : ""}" data-hero-anim="${name}">${label}</button>`;
-      }),
-    ];
-    animBar.innerHTML = buttons.join("");
-    animBar.querySelectorAll("[data-hero-anim]").forEach((btn) => {
-      btn.addEventListener("click", () => this.playHeroClip(btn.dataset.heroAnim));
-    });
+    const barFrag = document.createDocumentFragment();
+    const createBtn = (animKey, label) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `v3d-btn${this.state.heroAnim === animKey ? " active" : ""}`;
+      btn.dataset.heroAnim = animKey;
+      btn.textContent = label;
+      btn.addEventListener("click", () => this.playHeroClip(animKey));
+      return btn;
+    };
+    barFrag.appendChild(createBtn("bind", "Bind Pose"));
+    for (const name of clipNames) {
+      barFrag.appendChild(createBtn(name, this._getClipLabel(name)));
+    }
+    animBar.replaceChildren(barFrag);
   }
 
   _updateAnimMetaUi() {
@@ -547,6 +568,7 @@ class Workbench3DViewer {
   _syncTimelineUi() {
     if (!this.timelineEl || !this.timeReadoutEl) return;
     if (!this.heroActiveAction || this.state.heroAnim === "bind") {
+      this.scrubAtEnd = false;
       this.timelineEl.value = "0";
       this.timelineEl.disabled = true;
       this.timeReadoutEl.textContent = "Bind Pose · 静态原姿";
@@ -558,17 +580,31 @@ class Workbench3DViewer {
     const meta = this.heroClipMetaById.get(this.state.heroAnim);
     const fps = meta?.fps || 30;
     const totalFrames = meta?.keyframes || Math.max(1, Math.round(dur * fps));
-    const t = dur > 0 ? ((this.heroActiveAction.time % dur) + dur) % dur : 0;
-    const curFrame = dur > 0 ? Math.min(totalFrames, Math.round((t / dur) * (totalFrames - 1)) + 1) : 0;
+
+    let t = 0;
+    let curFrame = 0;
+    let normPos = 0;
+    if (dur > 0) {
+      if (this.scrubAtEnd) {
+        t = dur;
+        curFrame = totalFrames;
+        normPos = 1;
+      } else {
+        t = ((this.heroActiveAction.time % dur) + dur) % dur;
+        curFrame = Math.min(totalFrames, Math.round((t / dur) * (totalFrames - 1)) + 1);
+        normPos = t / dur;
+      }
+    }
 
     if (!this.isScrubbing && dur > 0) {
-      this.timelineEl.value = (t / dur).toFixed(4);
+      this.timelineEl.value = normPos.toFixed(4);
     }
     this.timeReadoutEl.textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s · F${curFrame}/${totalFrames}`;
   }
 
   playHeroClip(clipName) {
     this.state.heroAnim = clipName;
+    this.scrubAtEnd = false;
     if (this.heroActiveAction) {
       this.heroActiveAction.stop();
       this.heroActiveAction = null;
@@ -606,17 +642,21 @@ class Workbench3DViewer {
     if (!bar) return;
 
     const names = Array.from(this.wardClips.keys());
-    const buttons = [
-      ...names.map(
-        (name) =>
-          `<button class="v3d-btn ${this.state.wardAnim === name ? "active" : ""}" data-ward-anim="${name}">${name}</button>`
-      ),
-      `<button class="v3d-btn ${this.state.wardAnim === "bind" ? "active" : ""}" data-ward-anim="bind">守卫原姿 Bind</button>`,
-    ];
-    bar.innerHTML = buttons.join("");
-    bar.querySelectorAll("[data-ward-anim]").forEach((btn) => {
-      btn.addEventListener("click", () => this.playWardClip(btn.dataset.wardAnim));
-    });
+    const frag = document.createDocumentFragment();
+    const createBtn = (animKey, label) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `v3d-btn${this.state.wardAnim === animKey ? " active" : ""}`;
+      btn.dataset.wardAnim = animKey;
+      btn.textContent = label;
+      btn.addEventListener("click", () => this.playWardClip(animKey));
+      return btn;
+    };
+    for (const name of names) {
+      frag.appendChild(createBtn(name, name));
+    }
+    frag.appendChild(createBtn("bind", "守卫原姿 Bind"));
+    bar.replaceChildren(frag);
   }
 
   playWardClip(clipName) {
@@ -801,16 +841,16 @@ class Workbench3DViewer {
 
       // Build equip toggle chips
       if (equipBar) {
-        equipBar.innerHTML = data.slots
-          .map(
-            (s) =>
-              `<button class="v3d-chip active" data-equip="${s.slot_id}" title="点击切换穿戴 / 双击聚焦">${s.slot_id}</button>`
-          )
-          .join("");
-        equipBar.querySelectorAll("[data-equip]").forEach((btn) => {
+        const frag = document.createDocumentFragment();
+        for (const s of data.slots) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "v3d-chip active";
+          btn.dataset.equip = s.slot_id;
+          btn.title = "点击切换穿戴 / 双击聚焦";
+          btn.textContent = s.slot_id;
           btn.addEventListener("click", () => {
-            const id = btn.dataset.equip;
-            const entry = this.slotEntries.get(id);
+            const entry = this.slotEntries.get(s.slot_id);
             if (!entry) return;
             entry.visible = !entry.visible;
             entry.mesh.visible = entry.visible;
@@ -818,8 +858,10 @@ class Workbench3DViewer {
             btn.classList.toggle("active", entry.visible);
             this._updateHud();
           });
-          btn.addEventListener("dblclick", () => this.focusOnSlot(btn.dataset.equip));
-        });
+          btn.addEventListener("dblclick", () => this.focusOnSlot(s.slot_id));
+          frag.appendChild(btn);
+        }
+        equipBar.replaceChildren(frag);
       }
 
       this._applySlotMaterials();
@@ -1000,13 +1042,23 @@ class Workbench3DViewer {
         activeTris += entry.meta.model?.triangles || 0;
       }
     }
-    this.hudEl.innerHTML = `
-      <span>底模: <strong>juggernaut_base (52 骨)</strong></span>
-      <span>已穿戴: <strong>${activeCount} / 6</strong></span>
-      <span>英雄动作: <strong>${this._getClipLabel(this.state.heroAnim)}</strong></span>
-      <span>守卫动画: <strong>${this.state.wardAnim}</strong></span>
-      <span>实时面数: <strong>${activeTris.toLocaleString("en-US")} tris</strong></span>
-    `;
+    const entries = [
+      ["底模: ", "juggernaut_base (52 骨)"],
+      ["已穿戴: ", `${activeCount} / 6`],
+      ["英雄动作: ", this._getClipLabel(this.state.heroAnim)],
+      ["守卫动画: ", this.state.wardAnim],
+      ["实时面数: ", `${activeTris.toLocaleString("en-US")} tris`],
+    ];
+    const frag = document.createDocumentFragment();
+    for (const [prefix, val] of entries) {
+      const span = document.createElement("span");
+      span.appendChild(document.createTextNode(prefix));
+      const strong = document.createElement("strong");
+      strong.textContent = String(val);
+      span.appendChild(strong);
+      frag.appendChild(span);
+    }
+    this.hudEl.replaceChildren(frag);
   }
 
   _resetHeroBones() {
@@ -1024,6 +1076,7 @@ class Workbench3DViewer {
     if (this.state.playing && !this.isScrubbing) {
       const step = dt * this.state.speed;
       if (this.heroMixer && this.heroActiveAction) {
+        this.scrubAtEnd = false;
         this.heroMixer.update(step);
         this._syncTimelineUi();
       }

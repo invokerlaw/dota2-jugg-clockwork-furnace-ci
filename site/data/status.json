@@ -3,7 +3,7 @@
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
     "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
-    "generated_at_utc": "2026-12-30T12:19:02Z",
+    "generated_at_utc": "2026-12-30T12:41:26Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
   },
   "base_model": {
@@ -20,7 +20,7 @@
   "hero_anim_pack": {
     "path": "models/juggernaut_anims.glb",
     "manifest_path": "data/jugg_animations.json",
-    "size_kb": 1835.4,
+    "size_kb": 1841.8,
     "skeleton_bones": 52,
     "clip_count": 17,
     "source_vpk_asset": "game/dota/pak01_dir.vpk :: models/heroes/juggernaut/juggernaut.vmdl_c"

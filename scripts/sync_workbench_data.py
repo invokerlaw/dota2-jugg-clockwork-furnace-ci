@@ -1198,16 +1198,55 @@ def sync(
         if base_tex:
             base_model_info["textures"] = base_tex
 
-    # Optional official Dota 2 hero animation pack (.glb exported from Dota 2 VPK via Source 2 Viewer)
+    # Official Dota 2 hero animation pack (.glb retargeted to 52-bone workbench skeleton)
     hero_anim_dst = MODELS_DIR / "juggernaut_anims.glb"
     hero_anim_pack: dict[str, Any] | None = None
     if hero_anim_glb and hero_anim_glb.is_file():
-        hero_anim_dst.write_bytes(hero_anim_glb.read_bytes())
+        raw_glb = hero_anim_glb.read_bytes()
+        if raw_glb[:4] != b"glTF":
+            raise ValueError(f"Invalid GLB header in --hero-anim-glb: {hero_anim_glb}")
+        jlen, _ = struct.unpack_from("<I4s", raw_glb, 12)
+        src_gltf = json.loads(raw_glb[20 : 20 + jlen].decode("utf-8"))
+        is_retargeted_52 = (
+            len(src_gltf.get("nodes", [])) == len(OFFICIAL_JUGG_52_BONES)
+            and src_gltf.get("asset", {}).get("generator") == "dota2-jugg-official-anim-retargeter"
+        )
+        if is_retargeted_52:
+            if hero_anim_glb.resolve() != hero_anim_dst.resolve():
+                hero_anim_dst.write_bytes(raw_glb)
+            if not ANIM_MANIFEST_PATH.is_file():
+                raise FileNotFoundError(
+                    f"Pre-retargeted 52-bone GLB requires matching manifest at {ANIM_MANIFEST_PATH}"
+                )
+            manifest_check = json.loads(ANIM_MANIFEST_PATH.read_text(encoding="utf-8"))
+            if manifest_check.get("clip_count") != len(src_gltf.get("animations", [])):
+                raise ValueError(
+                    "Pre-retargeted 52-bone GLB clip count does not match site/data/jugg_animations.json"
+                )
+        else:
+            scripts_dir = str(REPO_ROOT / "scripts")
+            if scripts_dir not in sys.path:
+                sys.path.insert(0, scripts_dir)
+            from build_jugg_official_anims import build_official_anim_pack
+
+            build_official_anim_pack(hero_anim_glb)
+
     if hero_anim_dst.is_file() and hero_anim_dst.read_bytes()[:4] == b"glTF":
         hero_anim_pack = {
             "path": "models/juggernaut_anims.glb",
             "size_kb": round(hero_anim_dst.stat().st_size / 1024.0, 1),
         }
+        if ANIM_MANIFEST_PATH.is_file():
+            try:
+                anim_manifest = json.loads(ANIM_MANIFEST_PATH.read_text(encoding="utf-8"))
+                hero_anim_pack.update({
+                    "manifest_path": "data/jugg_animations.json",
+                    "skeleton_bones": anim_manifest.get("skeleton_bones"),
+                    "clip_count": anim_manifest.get("clip_count"),
+                    "source_vpk_asset": anim_manifest.get("source_vpk_asset"),
+                })
+            except json.JSONDecodeError:
+                pass
 
     ward_anim_dir = workspace_root / "dota2-jugg-clockwork-furnace" / "dist" / "fbx" / "ward_anims"
     mat_roots = [
@@ -1483,6 +1522,10 @@ def validate() -> int:
                 errors.append(f"jugg_animations.json skeleton_bones must be 52, got {anim_manifest.get('skeleton_bones')}")
             anim_list = anim_manifest.get("animations", [])
             hero_clip_count = len(anim_list)
+            if anim_manifest.get("clip_count") != hero_clip_count:
+                errors.append(
+                    f"jugg_animations.json clip_count ({anim_manifest.get('clip_count')}) != len(animations) ({hero_clip_count})"
+                )
             anim_ids = {a.get("id") for a in anim_list if isinstance(a, dict)}
             missing_core = sorted(REQUIRED_HERO_ANIMS - anim_ids)
             if missing_core:
@@ -1490,6 +1533,25 @@ def validate() -> int:
             for a in anim_list:
                 if (a.get("duration_sec") or 0) <= 0 or (a.get("fps") or 0) <= 0:
                     errors.append(f"Invalid duration/fps for clip {a.get('id')}")
+            if isinstance(hero_anim_pack, dict):
+                if hero_anim_pack.get("manifest_path") != "data/jugg_animations.json":
+                    errors.append(
+                        f"status.json hero_anim_pack.manifest_path mismatch: {hero_anim_pack.get('manifest_path')!r}"
+                    )
+                if hero_anim_pack.get("skeleton_bones") != anim_manifest.get("skeleton_bones"):
+                    errors.append(
+                        f"status.json hero_anim_pack.skeleton_bones ({hero_anim_pack.get('skeleton_bones')}) "
+                        f"!= manifest ({anim_manifest.get('skeleton_bones')})"
+                    )
+                if hero_anim_pack.get("clip_count") != anim_manifest.get("clip_count"):
+                    errors.append(
+                        f"status.json hero_anim_pack.clip_count ({hero_anim_pack.get('clip_count')}) "
+                        f"!= manifest ({anim_manifest.get('clip_count')})"
+                    )
+                if not hero_anim_pack.get("source_vpk_asset") or (
+                    hero_anim_pack.get("source_vpk_asset") != anim_manifest.get("source_vpk_asset")
+                ):
+                    errors.append("status.json hero_anim_pack.source_vpk_asset missing or mismatches manifest")
         except json.JSONDecodeError as exc:
             errors.append(f"Invalid JSON in jugg_animations.json: {exc}")
 
@@ -1549,7 +1611,7 @@ def main() -> int:
         "--hero-anim-glb",
         type=Path,
         default=None,
-        help="Optional path to official Dota 2 Juggernaut animation .glb exported from Dota 2 VPK via Source 2 Viewer.",
+        help="Optional path to official Dota 2 Juggernaut animation .glb (auto-retargeted to 52 bones via build_jugg_official_anims if raw Source2Viewer output).",
     )
     parser.add_argument("--validate-only", action="store_true", help="Only validate existing workbench outputs.")
     args = parser.parse_args()

@@ -6,8 +6,8 @@
   "source_skeleton_bones": 60,
   "clip_count": 17,
   "glb_path": "models/juggernaut_anims.glb",
-  "glb_size_kb": 1835.4,
-  "generated_at_utc": "2026-12-30T12:19:02Z",
+  "glb_size_kb": 1841.8,
+  "generated_at_utc": "2026-12-30T12:41:26Z",
   "animations": [
     {
       "id": "idle",
@@ -22,14 +22,14 @@
       "loop": true
     },
     {
-      "id": "idle_aggressive",
-      "source_clip": "idle_aggressive",
-      "label": "Idle Aggro · 战斗待机",
+      "id": "idle2",
+      "source_clip": "idle2",
+      "label": "Idle Alt · 换势待机",
       "category": "locomotion",
       "duration_sec": 3.433,
       "fps": 30.0,
       "keyframes": 104,
-      "tracks": 91,
+      "tracks": 93,
       "bones_animated": 52,
       "loop": true
     },
@@ -58,14 +58,14 @@
       "loop": true
     },
     {
-      "id": "run_fast",
-      "source_clip": "run_run_fast",
-      "label": "Run Fast · 疾跑",
+      "id": "run_chase",
+      "source_clip": "run_chase",
+      "label": "Run Chase · 追击疾跑",
       "category": "locomotion",
       "duration_sec": 0.667,
       "fps": 30.0,
       "keyframes": 21,
-      "tracks": 92,
+      "tracks": 97,
       "bones_animated": 52,
       "loop": true
     },

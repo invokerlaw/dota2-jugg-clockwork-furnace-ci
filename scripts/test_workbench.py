@@ -3,15 +3,23 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import sync_workbench_data  # noqa: E402
+
 SITE_DIR = REPO_ROOT / "site"
 ANIM_GLB = SITE_DIR / "models" / "juggernaut_anims.glb"
 ANIM_MANIFEST = SITE_DIR / "data" / "jugg_animations.json"
@@ -34,6 +42,27 @@ def _load_glb(path: Path) -> tuple[dict, bytes]:
     if btype != b"BIN\x00":
         raise AssertionError("Missing BIN chunk")
     return gltf, data[boff + 8 : boff + 8 + blen]
+
+
+def _clip_keyframe_signature(gltf: dict, bin_data: bytes, anim: dict) -> str:
+    h = hashlib.sha256()
+    accessors = gltf["accessors"]
+    bvs = gltf["bufferViews"]
+    type_components = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+    ordered_channels = sorted(
+        anim["channels"],
+        key=lambda c: (c["target"]["node"], c["target"]["path"]),
+    )
+    for ch in ordered_channels:
+        h.update(f"{ch['target']['node']}:{ch['target']['path']}".encode("ascii"))
+        smp = anim["samplers"][ch["sampler"]]
+        for key in ("input", "output"):
+            acc = accessors[smp[key]]
+            bv = bvs[acc["bufferView"]]
+            off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            nbytes = acc["count"] * type_components[acc["type"]] * 4
+            h.update(bin_data[off : off + nbytes])
+    return h.hexdigest()
 
 
 class TestOfficialJuggernautAnimations(unittest.TestCase):
@@ -82,6 +111,18 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
                 self.assertAlmostEqual(norm, 1.0, places=3, msg=f"Non-unit quaternion in {anim['name']}")
                 break
 
+    def test_no_duplicate_anim_clips(self) -> None:
+        gltf, bin_data = _load_glb(ANIM_GLB)
+        seen: dict[str, str] = {}
+        duplicates: list[tuple[str, str]] = []
+        for anim in gltf.get("animations", []):
+            sig = _clip_keyframe_signature(gltf, bin_data, anim)
+            if sig in seen:
+                duplicates.append((seen[sig], anim["name"]))
+            else:
+                seen[sig] = anim["name"]
+        self.assertEqual(duplicates, [], f"Duplicate animation keyframe data detected: {duplicates}")
+
     def test_manifest_matches_glb_and_status(self) -> None:
         manifest = json.loads(ANIM_MANIFEST.read_text(encoding="utf-8"))
         status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
@@ -91,13 +132,70 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
         self.assertEqual(manifest["clip_count"], len(manifest["animations"]))
         self.assertEqual(manifest["clip_count"], len(gltf["animations"]))
         self.assertEqual(status["hero_anim_pack"]["path"], manifest["glb_path"])
+        self.assertEqual(status["hero_anim_pack"]["manifest_path"], "data/jugg_animations.json")
+        self.assertEqual(status["hero_anim_pack"]["skeleton_bones"], manifest["skeleton_bones"])
         self.assertEqual(status["hero_anim_pack"]["clip_count"], manifest["clip_count"])
+        self.assertEqual(status["hero_anim_pack"]["source_vpk_asset"], manifest["source_vpk_asset"])
 
         manifest_ids = [a["id"] for a in manifest["animations"]]
         glb_ids = [a["name"] for a in gltf["animations"]]
         self.assertEqual(manifest_ids, glb_ids)
 
-    def test_frontend_controls_wired(self) -> None:
+    def test_sync_preserves_hero_anim_pack_metadata(self) -> None:
+        manifest = json.loads(ANIM_MANIFEST.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            tmp_site = tmp_root / "site"
+            tmp_models = tmp_site / "models"
+            tmp_data = tmp_site / "data"
+            tmp_previews = tmp_site / "previews"
+            tmp_textures = tmp_site / "textures"
+            tmp_models.mkdir(parents=True)
+            tmp_data.mkdir(parents=True)
+            shutil.copy2(ANIM_GLB, tmp_models / "juggernaut_anims.glb")
+            shutil.copy2(ANIM_MANIFEST, tmp_data / "jugg_animations.json")
+
+            with (
+                mock.patch.object(sync_workbench_data, "REPO_ROOT", tmp_root),
+                mock.patch.object(sync_workbench_data, "SITE_DIR", tmp_site),
+                mock.patch.object(sync_workbench_data, "DATA_PATH", tmp_data / "status.json"),
+                mock.patch.object(sync_workbench_data, "ANIM_MANIFEST_PATH", tmp_data / "jugg_animations.json"),
+                mock.patch.object(sync_workbench_data, "PREVIEWS_DIR", tmp_previews),
+                mock.patch.object(sync_workbench_data, "MODELS_DIR", tmp_models),
+                mock.patch.object(sync_workbench_data, "TEXTURES_DIR", tmp_textures),
+            ):
+                payload = sync_workbench_data.sync(workspace_root=tmp_root / "empty_ws")
+
+            pack = payload["hero_anim_pack"]
+            self.assertIsNotNone(pack)
+            self.assertEqual(pack["path"], "models/juggernaut_anims.glb")
+            self.assertEqual(pack["manifest_path"], "data/jugg_animations.json")
+            self.assertEqual(pack["skeleton_bones"], 52)
+            self.assertEqual(pack["clip_count"], manifest["clip_count"])
+            self.assertEqual(pack["source_vpk_asset"], manifest["source_vpk_asset"])
+            self.assertGreater(pack["size_kb"], 0)
+
+    def test_validate_catches_hero_anim_pack_metadata_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_site = Path(tmp) / "site"
+            shutil.copytree(SITE_DIR, tmp_site)
+            bad_status_path = tmp_site / "data" / "status.json"
+            bad_status = json.loads(bad_status_path.read_text(encoding="utf-8"))
+            bad_status["hero_anim_pack"] = {
+                "path": "models/juggernaut_anims.glb",
+                "size_kb": bad_status["hero_anim_pack"]["size_kb"],
+            }
+            bad_status_path.write_text(json.dumps(bad_status), encoding="utf-8")
+
+            with (
+                mock.patch.object(sync_workbench_data, "SITE_DIR", tmp_site),
+                mock.patch.object(sync_workbench_data, "DATA_PATH", bad_status_path),
+                mock.patch.object(sync_workbench_data, "ANIM_MANIFEST_PATH", tmp_site / "data" / "jugg_animations.json"),
+            ):
+                rc = sync_workbench_data.validate()
+            self.assertNotEqual(rc, 0, "validate() must fail when hero_anim_pack metadata fields are missing")
+
+    def test_frontend_controls_wired_and_safe_dom(self) -> None:
         html = INDEX_HTML.read_text(encoding="utf-8")
         js = VIEWER_JS.read_text(encoding="utf-8")
         self.assertIn('id="v3d-anim-meta"', html, "Missing HTML container #v3d-anim-meta")
@@ -121,6 +219,14 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
             self.assertIn(elem_id, js, f"Viewer JS does not reference #{elem_id}")
         for speed_preset in ('data-speed="0.25"', 'data-speed="0.5"', 'data-speed="1"'):
             self.assertIn(speed_preset, html)
+
+        # Ensure viewer3d.js avoids unsafe innerHTML concatenation on dynamic clip/slot names
+        self.assertNotIn(".innerHTML", js, "viewer3d.js must use safe DOM APIs instead of innerHTML")
+        # Ensure end-of-timeline clamp and pointercancel/blur scrub recovery are present
+        self.assertIn("scrubAtEnd", js)
+        self.assertIn("dur - 1e-4", js)
+        self.assertIn('"pointercancel"', js)
+        self.assertIn('"blur"', js)
 
 
 if __name__ == "__main__":

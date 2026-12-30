@@ -39,10 +39,10 @@ S2V_TO_WORKBENCH_SCALE = 1.0 / 2.54
 # loadout, and status verification poses.
 CORE_ANIM_SPECS: list[dict[str, Any]] = [
     {"id": "idle", "source_clip": "idle", "label": "Idle · 待机", "category": "locomotion", "loop": True},
-    {"id": "idle_aggressive", "source_clip": "idle_aggressive", "label": "Idle Aggro · 战斗待机", "category": "locomotion", "loop": True},
+    {"id": "idle2", "source_clip": "idle2", "label": "Idle Alt · 换势待机", "category": "locomotion", "loop": True},
     {"id": "idle_spin_sword", "source_clip": "idle_spin_sword", "label": "Spin Sword · 耍剑待机", "category": "locomotion", "loop": True},
     {"id": "run", "source_clip": "run_run", "label": "Run · 奔跑", "category": "locomotion", "loop": True},
-    {"id": "run_fast", "source_clip": "run_run_fast", "label": "Run Fast · 疾跑", "category": "locomotion", "loop": True},
+    {"id": "run_chase", "source_clip": "run_chase", "label": "Run Chase · 追击疾跑", "category": "locomotion", "loop": True},
     {"id": "attack", "source_clip": "attack", "label": "Attack 1 · 普攻一", "category": "combat", "loop": True},
     {"id": "attack2", "source_clip": "attack2", "label": "Attack 2 · 普攻二", "category": "combat", "loop": True},
     {"id": "attack_crit", "source_clip": "attack_crit", "label": "Blade Dance · 暴击", "category": "combat", "loop": True},
