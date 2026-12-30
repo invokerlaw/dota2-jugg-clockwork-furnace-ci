@@ -59,11 +59,17 @@
         </div>
       </div>
 
-      <div class="v3d-shell">
+      <div class="v3d-shell" id="v3d-dropzone">
         <div class="v3d-toolbar">
           <div class="v3d-group">
-            <span class="v3d-label">Dota 2 动作复用</span>
-            <div class="v3d-btn-row" id="v3d-anim-bar"></div>
+            <span class="v3d-label">英雄官方动作 (AnimationMixer)</span>
+            <div class="v3d-btn-row" id="v3d-anim-bar">
+              <button class="v3d-btn active" data-hero-anim="bind">官方绑定原姿 Bind Pose</button>
+            </div>
+            <label class="v3d-btn v3d-import-btn" for="v3d-anim-file" title="支持拖入或选择从 Dota 2 VPK 导出的官方 juggernaut.glb / .fbx 动作包">
+              ＋ 导入官方动作 (.glb / .fbx)
+            </label>
+            <input type="file" id="v3d-anim-file" accept=".glb,.gltf,.fbx" hidden />
           </div>
 
           <div class="v3d-group v3d-playback">
@@ -73,6 +79,17 @@
               <input type="range" id="v3d-speed" min="0.2" max="1.5" step="0.1" value="1.0" />
               <strong id="v3d-speed-val">1.0x</strong>
             </label>
+          </div>
+        </div>
+
+        <div class="v3d-notice" id="v3d-anim-notice">
+          已移除所有程序化假动作。当前英雄为 Valve 官方 <code>juggernaut_econ.fbx</code> 52 骨绑定原姿（公开工坊参考包不含 <code>.vanim_c</code> 动画）；可将 Dota 2 VPK 经 Source 2 Viewer 导出的官方 <code>juggernaut.glb</code> / <code>.fbx</code> 直接拖入下方 3D 视口或点击右上角按钮导入，立即驱动底模与 6 槽位皮肤。
+        </div>
+
+        <div class="v3d-toolbar v3d-toolbar-sub">
+          <div class="v3d-group">
+            <span class="v3d-label">06_Ability2 守卫实导动画 (FBX 6 轨)</span>
+            <div class="v3d-btn-row" id="v3d-ward-anim-bar"></div>
           </div>
         </div>
 

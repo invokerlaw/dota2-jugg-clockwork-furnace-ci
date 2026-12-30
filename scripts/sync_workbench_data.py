@@ -261,9 +261,9 @@ QA_GATES = [
 EVOLUTION_LOG = [
     {
         "date": "2026-12-30",
-        "tag": "3D RIG",
-        "title": "Dota 2 主宰底模挂载 + 52 骨实时动作试穿上线",
-        "detail": "将官方 juggernaut_base 底模与 6 个机械熔炉槽位统一绑定至 52 骨 Dota 2 主宰骨架，支持实时换装开关、待机/疾跑/拔刀/剑刃风暴/无敌斩动作复用与 X-Ray 穿模检视。",
+        "tag": "3D ANIM",
+        "title": "移除手写假动作 · 切换真实 AnimationMixer + 守卫 6 轨实导动画",
+        "detail": "彻底移除所有代码编造的英雄程序化动作；英雄默认采用 Valve 官方 juggernaut_econ.fbx 52 骨绑定原姿，支持直接拖入或导入 Dota 2 VPK 官方 .glb/.fbx 动作包经 THREE.AnimationMixer 驱动底模与 6 槽位，06_Ability2 治疗守卫接入 6 轨实导 FBX 关键帧动画。",
     },
     {
         "date": "2026-12-30",
@@ -368,6 +368,118 @@ def _normalize3(nx: float, ny: float, nz: float) -> tuple[float, float, float]:
     return (nx / mag, ny / mag, nz / mag)
 
 
+# Real 8-bone Healing Ward skeleton (parent_name, world_pos_m_yup) matching jugg_mecha_ward_lod0.fbx & ward_anims/*.fbx
+WARD_8_BONES: list[tuple[str, str | None, tuple[float, float, float]]] = [
+    ("ward_root", None, (0.0, 0.0, 0.0)),
+    ("core_pulse", "ward_root", (0.0, 1.30, 0.0)),
+    ("ring_outer", "core_pulse", (0.0, 1.30, 0.0)),
+    ("ring_mid", "core_pulse", (0.0, 1.30, 0.0)),
+    ("ring_inner", "core_pulse", (0.0, 1.30, 0.0)),
+    ("top_crown_gear", "core_pulse", (0.0, 1.53, 0.0)),
+    ("bottom_pendulum", "core_pulse", (0.0, 1.07, 0.0)),
+    ("attach_hitloc", "core_pulse", (0.0, 1.30, 0.0)),
+]
+
+WARD_ANIM_CLIPS: list[tuple[str, str]] = [
+    ("ACT_DOTA_IDLE", "jugg_mecha_ward_act_dota_idle.fbx"),
+    ("ACT_DOTA_RUN", "jugg_mecha_ward_act_dota_run.fbx"),
+    ("ACT_DOTA_LOADOUT", "jugg_mecha_ward_act_dota_loadout.fbx"),
+    ("ACT_DOTA_SPAWN", "jugg_mecha_ward_act_dota_spawn.fbx"),
+    ("ACT_DOTA_CAPTURE", "jugg_mecha_ward_act_dota_capture.fbx"),
+    ("ACT_DOTA_DIE", "jugg_mecha_ward_act_dota_die.fbx"),
+]
+
+
+def _euler_xyz_deg_to_quat(rx_deg: float, ry_deg: float, rz_deg: float) -> tuple[float, float, float, float]:
+    hx = math.radians(rx_deg) * 0.5
+    hy = math.radians(ry_deg) * 0.5
+    hz = math.radians(rz_deg) * 0.5
+    cx, sx = math.cos(hx), math.sin(hx)
+    cy, sy = math.cos(hy), math.sin(hy)
+    cz, sz = math.cos(hz), math.sin(hz)
+    return (
+        sx * cy * cz - cx * sy * sz,
+        cx * sy * cz + sx * cy * sz,
+        cx * cy * sz - sx * sy * cz,
+        cx * cy * cz + sx * sy * sz,
+    )
+
+
+def _sample_curve(times: list[float], vals: list[float], t: float) -> float:
+    if not times or not vals:
+        return 0.0
+    if t <= times[0] or len(times) == 1:
+        return float(vals[0])
+    if t >= times[-1]:
+        return float(vals[-1])
+    lo, hi = 0, len(times) - 1
+    while lo + 1 < hi:
+        mid = (lo + hi) // 2
+        if times[mid] <= t:
+            lo = mid
+        else:
+            hi = mid
+    dt_seg = times[hi] - times[lo]
+    alpha = (t - times[lo]) / dt_seg if dt_seg > 1e-9 else 0.0
+    return float(vals[lo]) * (1.0 - alpha) + float(vals[hi]) * alpha
+
+
+def _extract_fbx_anim_tracks(
+    fbx_path: Path,
+    valid_bones: set[str],
+) -> dict[str, dict[str, tuple[list[float], list[tuple[float, float, float]]]]]:
+    """Extract real FBX AnimationCurve tracks (Lcl Translation / Lcl Rotation) per bone."""
+    _, nodes = _read_fbx_nodes(fbx_path.read_bytes())
+    objs: dict[int, Any] = {}
+    conns: list[tuple[str, int, int, str]] = []
+    for n in nodes:
+        if n[0] == "Objects":
+            for ch in n[2]:
+                if len(ch[1]) >= 2:
+                    objs[ch[1][0]] = ch
+        elif n[0] == "Connections":
+            for c in n[2]:
+                if c[0] == "C" and len(c[1]) >= 3:
+                    conns.append((str(c[1][0]), int(c[1][1]), int(c[1][2]), str(c[1][3]) if len(c[1]) > 3 else ""))
+
+    out: dict[str, dict[str, tuple[list[float], list[tuple[float, float, float]]]]] = {}
+    fbx_tps = 46186158000.0
+    for ctype, cnode_id, model_id, prop_name in conns:
+        if ctype != "OP" or prop_name not in ("Lcl Translation", "Lcl Rotation"):
+            continue
+        if model_id not in objs or objs[model_id][0] != "Model":
+            continue
+        bname = objs[model_id][1][1].split("\x00")[0]
+        if bname not in valid_bones or bname == "ward_root":
+            continue
+        axis_curves: dict[str, tuple[list[float], list[float]]] = {}
+        for ctype2, curve_id, parent_id, axis_prop in conns:
+            if ctype2 != "OP" or parent_id != cnode_id:
+                continue
+            if curve_id not in objs or objs[curve_id][0] != "AnimationCurve":
+                continue
+            kt_raw = next((ch[1][0] for ch in objs[curve_id][2] if ch[0] == "KeyTime"), [])
+            kv_raw = next((ch[1][0] for ch in objs[curve_id][2] if ch[0] == "KeyValueFloat"), [])
+            if kt_raw and kv_raw:
+                axis_curves[axis_prop] = ([t / fbx_tps for t in kt_raw], [float(v) for v in kv_raw])
+        if not axis_curves:
+            continue
+        # Skip tracks where all 3 axes are completely flat
+        if all((max(v) - min(v)) < 1e-4 for _, v in axis_curves.values()):
+            continue
+        all_t = sorted({round(t, 5) for ts, _ in axis_curves.values() for t in ts})
+        t0 = all_t[0]
+        norm_t = [round(t - t0, 5) for t in all_t]
+        samples: list[tuple[float, float, float]] = []
+        for t in all_t:
+            vx = _sample_curve(*axis_curves["d|X"], t) if "d|X" in axis_curves else 0.0
+            vy = _sample_curve(*axis_curves["d|Y"], t) if "d|Y" in axis_curves else 0.0
+            vz = _sample_curve(*axis_curves["d|Z"], t) if "d|Z" in axis_curves else 0.0
+            samples.append((vx, vy, vz))
+        out.setdefault(bname, {})[prop_name] = (norm_t, samples)
+    return out
+
+
 def _fbx_to_glb(
     fbx_path: Path,
     glb_path: Path,
@@ -378,9 +490,14 @@ def _fbx_to_glb(
     target_model: str | None = None,
     unit_scale: float = 1.0,
     z_up_to_y_up: bool = True,
+    skeleton_bones: list[tuple[str, str | None, tuple[float, float, float]]] | None = None,
+    bone_pos_scale: float = 0.01,
+    anim_fbx_clips: list[tuple[str, Path]] | None = None,
 ) -> dict[str, Any]:
-    """Convert Binary FBX geometry + 52-bone skin weights to Y-up glTF 2.0 Binary (.glb)."""
+    """Convert Binary FBX geometry + skin weights + optional real FBX animations to Y-up glTF 2.0 (.glb)."""
     _, nodes = _read_fbx_nodes(fbx_path.read_bytes())
+    active_bones = skeleton_bones if skeleton_bones is not None else OFFICIAL_JUGG_52_BONES
+    bone_index_map = {name: i for i, (name, _, _) in enumerate(active_bones)}
 
     objs: dict[int, Any] = {}
     conns: list[tuple[str, int, int]] = []
@@ -421,9 +538,9 @@ def _fbx_to_glb(
                 if par == cid and sub in objs and objs[sub][0] == "Model":
                     bone_name = objs[sub][1][1].split("\x00")[0]
                     break
-            if not bone_name or bone_name not in BONE_INDEX_BY_NAME:
+            if not bone_name or bone_name not in bone_index_map:
                 continue
-            bone_idx = BONE_INDEX_BY_NAME[bone_name]
+            bone_idx = bone_index_map[bone_name]
             # Find geometry via cluster -> skin -> geometry
             skin_ids = [par for _, sub, par in conns if sub == cid and par in objs and objs[par][0] == "Deformer"]
             target_gids = [par for sid in skin_ids for _, sub, par in conns if sub == sid and par in geom_weights]
@@ -447,7 +564,7 @@ def _fbx_to_glb(
     joints_u8: list[int] = []
     weights_f32: list[float] = []
     indices: list[int] = []
-    fallback_idx = BONE_INDEX_BY_NAME.get(fallback_bone, 0)
+    fallback_idx = bone_index_map.get(fallback_bone, 0)
 
     for gid in geom_ids:
         child = objs[gid]
@@ -622,11 +739,11 @@ def _fbx_to_glb(
         accessors.append({"bufferView": w_bv, "componentType": 5126, "count": v_count, "type": "VEC4"})
         prim_attrs["WEIGHTS_0"] = w_acc
 
-        # Inverse bind matrices for all 52 bones (column-major 4x4 translation T(-wx, -wy, -wz))
+        # Inverse bind matrices for skeleton bones (column-major 4x4 translation T(-wx, -wy, -wz))
         cur_off += len(w_bytes)
         ibm_vals: list[float] = []
-        world_pos_m = {name: (p[0] * 0.01, p[1] * 0.01, p[2] * 0.01) for name, _, p in OFFICIAL_JUGG_52_BONES}
-        for name, _, _ in OFFICIAL_JUGG_52_BONES:
+        world_pos_m = {name: (p[0] * bone_pos_scale, p[1] * bone_pos_scale, p[2] * bone_pos_scale) for name, _, p in active_bones}
+        for name, _, _ in active_bones:
             wx, wy, wz = world_pos_m[name]
             ibm_vals.extend([
                 1.0, 0.0, 0.0, 0.0,
@@ -639,16 +756,16 @@ def _fbx_to_glb(
         ibm_bv = len(buffer_views)
         buffer_views.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(ibm_vals) * 4})
         ibm_acc = len(accessors)
-        accessors.append({"bufferView": ibm_bv, "componentType": 5126, "count": len(OFFICIAL_JUGG_52_BONES), "type": "MAT4"})
+        accessors.append({"bufferView": ibm_bv, "componentType": 5126, "count": len(active_bones), "type": "MAT4"})
 
-        # Add 52 bone nodes starting at node index 1
+        # Add bone nodes starting at node index 1
         bone_node_start = 1
         children_by_parent: dict[str, list[int]] = {}
-        for idx_b, (bname, parent_name, _) in enumerate(OFFICIAL_JUGG_52_BONES):
+        for idx_b, (bname, parent_name, _) in enumerate(active_bones):
             if parent_name is not None:
                 children_by_parent.setdefault(parent_name, []).append(bone_node_start + idx_b)
 
-        for idx_b, (bname, parent_name, _) in enumerate(OFFICIAL_JUGG_52_BONES):
+        for idx_b, (bname, parent_name, _) in enumerate(active_bones):
             wx, wy, wz = world_pos_m[bname]
             if parent_name is not None:
                 px, py, pz = world_pos_m[parent_name]
@@ -665,8 +782,68 @@ def _fbx_to_glb(
         skins_arr.append({
             "inverseBindMatrices": ibm_acc,
             "skeleton": bone_node_start,
-            "joints": [bone_node_start + i for i in range(len(OFFICIAL_JUGG_52_BONES))],
+            "joints": [bone_node_start + i for i in range(len(active_bones))],
         })
+
+    animations_arr: list[dict[str, Any]] = []
+    if skinned and anim_fbx_clips:
+        valid_bnames = set(bone_index_map.keys())
+        for clip_name, anim_fbx in anim_fbx_clips:
+            if not anim_fbx.is_file():
+                continue
+            tracks = _extract_fbx_anim_tracks(anim_fbx, valid_bnames)
+            samplers: list[dict[str, Any]] = []
+            channels: list[dict[str, Any]] = []
+            for bname, props_map in tracks.items():
+                node_idx = 1 + bone_index_map[bname]
+                for prop_name, (ts, samples) in props_map.items():
+                    cur_off = sum(len(p) for p in bin_parts)
+                    t_bytes = pad4(struct.pack(f"<{len(ts)}f", *ts))
+                    bin_parts.append(t_bytes)
+                    t_bv = len(buffer_views)
+                    buffer_views.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(ts) * 4})
+                    t_acc = len(accessors)
+                    accessors.append({
+                        "bufferView": t_bv,
+                        "componentType": 5126,
+                        "count": len(ts),
+                        "type": "SCALAR",
+                        "min": [min(ts)],
+                        "max": [max(ts)],
+                    })
+                    cur_off += len(t_bytes)
+                    if prop_name == "Lcl Translation":
+                        flat_v = [c for s in samples for c in s]
+                        v_bytes = pad4(struct.pack(f"<{len(flat_v)}f", *flat_v))
+                        bin_parts.append(v_bytes)
+                        v_bv = len(buffer_views)
+                        buffer_views.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(flat_v) * 4})
+                        v_acc = len(accessors)
+                        accessors.append({"bufferView": v_bv, "componentType": 5126, "count": len(samples), "type": "VEC3"})
+                        s_idx = len(samplers)
+                        samplers.append({"input": t_acc, "interpolation": "LINEAR", "output": v_acc})
+                        channels.append({"sampler": s_idx, "target": {"node": node_idx, "path": "translation"}})
+                    elif prop_name == "Lcl Rotation":
+                        quats: list[tuple[float, float, float, float]] = []
+                        prev_q: tuple[float, float, float, float] | None = None
+                        for rx, ry, rz in samples:
+                            q = _euler_xyz_deg_to_quat(rx, ry, rz)
+                            if prev_q is not None and sum(a * b for a, b in zip(prev_q, q)) < 0.0:
+                                q = (-q[0], -q[1], -q[2], -q[3])
+                            prev_q = q
+                            quats.append(q)
+                        flat_q = [c for q in quats for c in q]
+                        v_bytes = pad4(struct.pack(f"<{len(flat_q)}f", *flat_q))
+                        bin_parts.append(v_bytes)
+                        v_bv = len(buffer_views)
+                        buffer_views.append({"buffer": 0, "byteOffset": cur_off, "byteLength": len(flat_q) * 4})
+                        v_acc = len(accessors)
+                        accessors.append({"bufferView": v_bv, "componentType": 5126, "count": len(quats), "type": "VEC4"})
+                        s_idx = len(samplers)
+                        samplers.append({"input": t_acc, "interpolation": "LINEAR", "output": v_acc})
+                        channels.append({"sampler": s_idx, "target": {"node": node_idx, "path": "rotation"}})
+            if channels:
+                animations_arr.append({"name": clip_name, "samplers": samplers, "channels": channels})
 
     bin_chunk = b"".join(bin_parts)
     gltf: dict[str, Any] = {
@@ -681,6 +858,8 @@ def _fbx_to_glb(
     }
     if skins_arr:
         gltf["skins"] = skins_arr
+    if animations_arr:
+        gltf["animations"] = animations_arr
 
     json_bytes = pad4(json.dumps(gltf, separators=(",", ":")).encode("utf-8"), b" ")
     total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_chunk)
@@ -897,7 +1076,11 @@ def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def sync(workspace_root: Path, base_fbx: Path | None = None) -> dict[str, Any]:
+def sync(
+    workspace_root: Path,
+    base_fbx: Path | None = None,
+    hero_anim_glb: Path | None = None,
+) -> dict[str, Any]:
     PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -922,6 +1105,19 @@ def sync(workspace_root: Path, base_fbx: Path | None = None) -> dict[str, Any]:
             "size_kb": round(base_glb.stat().st_size / 1024.0, 1),
             "skinned": True,
         }
+
+    # Optional official Dota 2 hero animation pack (.glb exported from Dota 2 VPK via Source 2 Viewer)
+    hero_anim_dst = MODELS_DIR / "juggernaut_anims.glb"
+    hero_anim_pack: dict[str, Any] | None = None
+    if hero_anim_glb and hero_anim_glb.is_file():
+        hero_anim_dst.write_bytes(hero_anim_glb.read_bytes())
+    if hero_anim_dst.is_file() and hero_anim_dst.read_bytes()[:4] == b"glTF":
+        hero_anim_pack = {
+            "path": "models/juggernaut_anims.glb",
+            "size_kb": round(hero_anim_dst.stat().st_size / 1024.0, 1),
+        }
+
+    ward_anim_dir = workspace_root / "dota2-jugg-clockwork-furnace" / "dist" / "fbx" / "ward_anims"
 
     slots_payload = []
     total_preview_kb = 0.0
@@ -958,15 +1154,35 @@ def sync(workspace_root: Path, base_fbx: Path | None = None) -> dict[str, Any]:
         fbx_file = wt_dir / spec["fbx_rel"]
         if fbx_file.is_file():
             glb_file = MODELS_DIR / spec["glb_name"]
-            model_info = _fbx_to_glb(
-                fbx_file,
-                glb_file,
-                spec["slot_id"],
-                skinned=bool(spec.get("skinned", True)),
-                fallback_bone=str(spec.get("fallback_bone", "root")),
-                unit_scale=1.0,
-                z_up_to_y_up=True,
-            )
+            if spec["slot_id"] == "06_Ability2":
+                ward_clips = [
+                    (cname, ward_anim_dir / fname)
+                    for cname, fname in WARD_ANIM_CLIPS
+                    if (ward_anim_dir / fname).is_file()
+                ]
+                model_info = _fbx_to_glb(
+                    fbx_file,
+                    glb_file,
+                    spec["slot_id"],
+                    skinned=True,
+                    fallback_bone="core_pulse",
+                    unit_scale=1.0,
+                    z_up_to_y_up=True,
+                    skeleton_bones=WARD_8_BONES,
+                    bone_pos_scale=1.0,
+                    anim_fbx_clips=ward_clips,
+                )
+                model_info["anim_clips"] = [cname for cname, _ in ward_clips]
+            else:
+                model_info = _fbx_to_glb(
+                    fbx_file,
+                    glb_file,
+                    spec["slot_id"],
+                    skinned=bool(spec.get("skinned", True)),
+                    fallback_bone=str(spec.get("fallback_bone", "root")),
+                    unit_scale=1.0,
+                    z_up_to_y_up=True,
+                )
             total_glb_kb += model_info["size_kb"]
             if norm["lod0_tris"] is None:
                 norm["lod0_tris"] = model_info["triangles"]
@@ -1014,6 +1230,7 @@ def sync(workspace_root: Path, base_fbx: Path | None = None) -> dict[str, Any]:
             "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci",
         },
         "base_model": base_model_info,
+        "hero_anim_pack": hero_anim_pack,
         "summary": {
             "total_slots": len(slots_payload),
             "sdk_passed_slots": sdk_passed_count,
@@ -1147,11 +1364,17 @@ def main() -> int:
         default=None,
         help="Optional path to official juggernaut_econ.fbx to rebuild site/models/juggernaut_base.glb.",
     )
+    parser.add_argument(
+        "--hero-anim-glb",
+        type=Path,
+        default=None,
+        help="Optional path to official Dota 2 Juggernaut animation .glb exported from Dota 2 VPK via Source 2 Viewer.",
+    )
     parser.add_argument("--validate-only", action="store_true", help="Only validate existing workbench outputs.")
     args = parser.parse_args()
 
     if not args.validate_only:
-        sync(args.workspace_root, base_fbx=args.base_fbx)
+        sync(args.workspace_root, base_fbx=args.base_fbx, hero_anim_glb=args.hero_anim_glb)
     return validate()
 
 

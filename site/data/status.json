@@ -3,25 +3,24 @@
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
     "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
-    "generated_at_utc": "2026-12-30T08:31:00Z",
+    "generated_at_utc": "2026-12-30T08:55:21Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
   },
   "base_model": {
     "path": "models/juggernaut_base.glb",
     "size_kb": 66.1,
-    "triangles": 2010,
-    "vertices": 1074,
     "skinned": true
   },
+  "hero_anim_pack": null,
   "summary": {
     "total_slots": 6,
-    "sdk_passed_slots": 5,
-    "mean_3view_iou_pct": 76.01,
-    "max_skewness_p95": 0.4474,
+    "sdk_passed_slots": 4,
+    "mean_3view_iou_pct": 76.67,
+    "max_skewness_p95": 0.5074,
     "total_floating_parts": 0,
     "preview_total_kb": 1138.3,
     "preview_count": 12,
-    "model_total_kb": 853.6,
+    "model_total_kb": 947.1,
     "model_count": 7
   },
   "slots": [
@@ -35,18 +34,18 @@
       "status": "in_progress",
       "status_label": "CAD BOM 已过审 · W4 收口中",
       "bom_count": 10,
-      "sdk_passed": true,
-      "lod0_tris": 2850,
-      "lod1_tris": 1200,
+      "sdk_passed": false,
+      "lod0_tris": 2828,
+      "lod1_tris": 1224,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 82.83,
-        "side": 72.34,
+        "front": 82.76,
+        "side": 67.61,
         "back_or_top": null,
-        "mean": 77.59
+        "mean": 75.19
       },
-      "skewness_p95": 0.4221,
+      "skewness_p95": 0.5074,
       "envelope_error_mm": null,
       "envelope_note": "Rig Envelope OK (0 err)",
       "floating_count": 0,
@@ -63,19 +62,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/01_head_assembled.webp",
-          "size_kb": 143.7
+          "size_kb": 139.3
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/01_head_exploded.webp",
-          "size_kb": 81.9
+          "size_kb": 84.5
         }
       ],
       "model": {
         "path": "models/01_head_lod0.glb",
-        "size_kb": 173.3,
-        "triangles": 2850,
-        "vertices": 3453,
+        "size_kb": 155.6,
+        "triangles": 2828,
+        "vertices": 3044,
         "skinned": true
       }
     },
@@ -198,18 +197,18 @@
       "bom_count": 7,
       "sdk_passed": false,
       "lod0_tris": 1992,
-      "lod1_tris": 792,
+      "lod1_tris": 800,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 81.64,
-        "side": 74.49,
-        "back_or_top": 82.04,
-        "mean": 79.39
+        "front": 86.23,
+        "side": 70.19,
+        "back_or_top": 86.5,
+        "mean": 80.97
       },
-      "skewness_p95": 0.3544,
+      "skewness_p95": 0.3848,
       "envelope_error_mm": null,
-      "envelope_note": "LoD0/1 盒差 6.67 mm",
+      "envelope_note": "LoD0/1 盒差 17.64 mm",
       "floating_count": 0,
       "resolved_items": [
         "真实 3.8–4.2 mm Coons 曲面壁厚，零空气间隙与零隐蔽面",
@@ -223,19 +222,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/04_legs_assembled.webp",
-          "size_kb": 106.0
+          "size_kb": 104.3
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/04_legs_exploded.webp",
-          "size_kb": 77.4
+          "size_kb": 76.3
         }
       ],
       "model": {
         "path": "models/04_legs_lod0.glb",
-        "size_kb": 109.7,
+        "size_kb": 109.9,
         "triangles": 1992,
-        "vertices": 2092,
+        "vertices": 2096,
         "skinned": true
       }
     },
@@ -297,25 +296,25 @@
       "title": "06_Ability2 · Gyro Healing Ward",
       "subtitle": "6-Part Coaxial Cardan Gimbal Ward [G01..G06]",
       "branch": "feat/cad-clay-06-ward-bom",
-      "commit": "d7492d3",
-      "updated_at": "2026-12-30T15:13:33+08:00",
+      "commit": "d6053fe",
+      "updated_at": "2026-12-30T16:36:36+08:00",
       "status": "in_progress",
       "status_label": "R1 P0/P1 修复 · 轮廓待提升",
       "bom_count": 6,
       "sdk_passed": true,
-      "lod0_tris": 3988,
+      "lod0_tris": 3968,
       "lod1_tris": null,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 47.59,
-        "side": 58.07,
-        "back_or_top": 41.13,
-        "mean": 48.93
+        "front": 59.01,
+        "side": 63.44,
+        "back_or_top": 38.63,
+        "mean": 53.69
       },
       "skewness_p95": 0.4034,
       "envelope_error_mm": null,
-      "envelope_note": "万向节净空 >=5.24 mm",
+      "envelope_note": "万向节净空 >=5.47 mm",
       "floating_count": 0,
       "resolved_items": [
         "同轴万向节 36 组 360° 差速旋转零碰撞（球面间隙 5.24–12.69 mm）",
@@ -329,20 +328,28 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/06_ward_assembled.webp",
-          "size_kb": 113.8
+          "size_kb": 110.6
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/06_ward_exploded.webp",
-          "size_kb": 62.5
+          "size_kb": 70.3
         }
       ],
       "model": {
         "path": "models/06_ward_lod0.glb",
-        "size_kb": 117.9,
-        "triangles": 3988,
-        "vertices": 3996,
-        "skinned": false
+        "size_kb": 228.9,
+        "triangles": 3968,
+        "vertices": 4050,
+        "skinned": true,
+        "anim_clips": [
+          "ACT_DOTA_IDLE",
+          "ACT_DOTA_RUN",
+          "ACT_DOTA_LOADOUT",
+          "ACT_DOTA_SPAWN",
+          "ACT_DOTA_CAPTURE",
+          "ACT_DOTA_DIE"
+        ]
       }
     }
   ],
@@ -387,9 +394,9 @@
   "evolution_log": [
     {
       "date": "2026-12-30",
-      "tag": "3D RIG",
-      "title": "Dota 2 主宰底模挂载 + 52 骨实时动作试穿上线",
-      "detail": "将官方 juggernaut_base 底模与 6 个机械熔炉槽位统一绑定至 52 骨 Dota 2 主宰骨架，支持实时换装开关、待机/疾跑/拔刀/剑刃风暴/无敌斩动作复用与 X-Ray 穿模检视。"
+      "tag": "3D ANIM",
+      "title": "移除手写假动作 · 切换真实 AnimationMixer + 守卫 6 轨实导动画",
+      "detail": "彻底移除所有代码编造的英雄程序化动作；英雄默认采用 Valve 官方 juggernaut_econ.fbx 52 骨绑定原姿，支持直接拖入或导入 Dota 2 VPK 官方 .glb/.fbx 动作包经 THREE.AnimationMixer 驱动底模与 6 槽位，06_Ability2 治疗守卫接入 6 轨实导 FBX 关键帧动画。"
     },
     {
       "date": "2026-12-30",
