@@ -13,6 +13,14 @@ const SLOT_COLORS = {
   "06_Ability2": 0xd49b44,
 };
 
+const CATEGORY_LABELS = {
+  locomotion: "基础与移动",
+  combat: "普通攻击与暴击",
+  ability: "核心技能",
+  showcase: "展示与结算",
+  status: "状态与受击",
+};
+
 function normalizeBoneKey(rawTrackNode) {
   let name = String(rawTrackNode || "").trim();
   // Strip common prefixes from Source 2 Viewer / Blender / Maya / FBX exports
@@ -30,6 +38,10 @@ class Workbench3DViewer {
     this.loadingEl = document.getElementById("viewer3d-loading");
     this.noticeEl = document.getElementById("v3d-anim-notice");
     this.dropzoneEl = document.getElementById("v3d-dropzone");
+    this.animSelectEl = document.getElementById("v3d-anim-select");
+    this.timelineEl = document.getElementById("v3d-timeline");
+    this.timeReadoutEl = document.getElementById("v3d-time-readout");
+    this.isScrubbing = false;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -73,15 +85,18 @@ class Workbench3DViewer {
     this.wardGroup.position.set(0.86, 0, 0.08);
     this.scene.add(this.wardGroup);
 
-    // Hero official 52-bone skeleton + real AnimationMixer
+    // Hero official 52-bone skeleton + real AnimationMixer + SkeletonHelper
     this.heroRoot = null;
     this.masterSkeleton = null;
+    this.skeletonHelper = null;
     this.bonesByName = {};
     this.bonesByLower = {};
     this.restPose = {};
     this.baseMesh = null;
     this.heroMixer = null;
     this.heroClips = new Map(); // clipName -> THREE.AnimationClip
+    this.heroAnimManifest = null;
+    this.heroClipMetaById = new Map(); // clipId -> manifest item
     this.heroActiveAction = null;
 
     // Ward real 8-bone skeleton + real AnimationMixer (6 baked FBX clips)
@@ -101,6 +116,7 @@ class Workbench3DViewer {
       speed: 1.0,
       shader: "pbr",
       baseMode: "solid",
+      showSkeleton: false,
       autoSpin: false,
       focusSlot: "all",
     };
@@ -182,21 +198,82 @@ class Workbench3DViewer {
     this.renderer.setSize(w, h, false);
   }
 
+  _setPlaybackSpeed(val) {
+    const clamped = Math.max(0.25, Math.min(1.5, Number(val) || 1.0));
+    this.state.speed = clamped;
+    const speedInput = document.getElementById("v3d-speed");
+    const speedLabel = document.getElementById("v3d-speed-val");
+    if (speedInput) speedInput.value = String(clamped);
+    if (speedLabel) speedLabel.textContent = `${clamped.toFixed(2)}x`;
+    document.querySelectorAll("[data-speed]").forEach((btn) => {
+      const target = parseFloat(btn.dataset.speed);
+      btn.classList.toggle("active", Math.abs(target - clamped) < 0.02);
+    });
+  }
+
   _wireUi() {
     const playBtn = document.getElementById("v3d-play");
     if (playBtn) {
       playBtn.addEventListener("click", () => {
         this.state.playing = !this.state.playing;
         playBtn.textContent = this.state.playing ? "⏸ 暂停" : "▶ 播放";
+        playBtn.classList.toggle("active", this.state.playing);
       });
     }
 
     const speedInput = document.getElementById("v3d-speed");
-    const speedLabel = document.getElementById("v3d-speed-val");
     if (speedInput) {
-      speedInput.addEventListener("input", () => {
-        this.state.speed = parseFloat(speedInput.value);
-        if (speedLabel) speedLabel.textContent = `${this.state.speed.toFixed(1)}x`;
+      speedInput.addEventListener("input", () => this._setPlaybackSpeed(parseFloat(speedInput.value)));
+    }
+
+    document.querySelectorAll("[data-speed]").forEach((btn) => {
+      btn.addEventListener("click", () => this._setPlaybackSpeed(parseFloat(btn.dataset.speed)));
+    });
+
+    if (this.animSelectEl) {
+      this.animSelectEl.addEventListener("change", () => {
+        this.playHeroClip(this.animSelectEl.value);
+      });
+    }
+
+    if (this.timelineEl) {
+      const scrubTo = (normVal) => {
+        if (!this.heroActiveAction || !this.heroMixer) return;
+        const clip = this.heroActiveAction.getClip();
+        const dur = clip?.duration || 0;
+        if (dur <= 0) return;
+        const targetTime = Math.max(0, Math.min(dur, normVal * dur));
+        this.heroActiveAction.time = targetTime;
+        this.heroMixer.update(0);
+        this._syncTimelineUi();
+      };
+      this.timelineEl.addEventListener("pointerdown", () => {
+        this.isScrubbing = true;
+      });
+      window.addEventListener("pointerup", () => {
+        this.isScrubbing = false;
+      });
+      this.timelineEl.addEventListener("input", () => {
+        scrubTo(parseFloat(this.timelineEl.value));
+      });
+    }
+
+    const skelBtn = document.getElementById("v3d-skeleton-toggle");
+    if (skelBtn) {
+      skelBtn.addEventListener("click", () => {
+        this.state.showSkeleton = !this.state.showSkeleton;
+        skelBtn.classList.toggle("active", this.state.showSkeleton);
+        if (this.skeletonHelper) {
+          this.skeletonHelper.visible = this.state.showSkeleton;
+        }
+      });
+    }
+
+    const resetCamBtn = document.getElementById("v3d-reset-cam");
+    if (resetCamBtn) {
+      resetCamBtn.addEventListener("click", () => {
+        this.state.focusSlot = "all";
+        this.setCameraPreset("iso");
       });
     }
 
@@ -302,6 +379,8 @@ class Workbench3DViewer {
         throw new Error(`不支持的格式 .${ext}，请导入 .glb / .gltf / .fbx`);
       }
 
+      this.heroAnimManifest = null;
+      this.heroClipMetaById.clear();
       const loadedCount = this._bindOfficialHeroClips(rawClips, file.name);
       if (loadedCount === 0) {
         if (this.noticeEl) {
@@ -336,7 +415,6 @@ class Workbench3DViewer {
 
         const cloned = track.clone();
         cloned.name = `${targetBone.name}.${prop}`;
-        // If imported position values look like Maya cm (> 20 units on root), convert to meters
         if (prop === "position" && targetBone.name === "root") {
           let maxAbs = 0;
           for (let i = 0; i < cloned.values.length; i++) {
@@ -364,38 +442,129 @@ class Workbench3DViewer {
     if (this.heroClips.size > 0) {
       const names = Array.from(this.heroClips.keys());
       const preferred =
+        names.find((n) => n === "idle") ||
         names.find((n) => /idle/i.test(n) && !/rare|injured/i.test(n)) ||
         names.find((n) => /loadout|run/i.test(n)) ||
         names[0];
       this.state.heroAnimSource = `${sourceName} (${matchedBonesTotal}/52 骨匹配)`;
       this.playHeroClip(preferred);
       if (this.noticeEl) {
-        this.noticeEl.textContent = `已加载真实官方动作包 ${sourceName}：共 ${this.heroClips.size} 条官方动画轨道，命中 ${matchedBonesTotal} / 52 根主宰骨骼，正由 THREE.AnimationMixer 实时驱动底模与 6 槽位。`;
+        this.noticeEl.textContent = `已加载 Dota 2 主宰官方动作包 ${sourceName}：共 ${this.heroClips.size} 条实导动画轨道，命中 ${matchedBonesTotal} / 52 根骨骼，正由 THREE.AnimationMixer 实时驱动底模与 6 槽位。`;
       }
     }
+    this._updateAnimMetaUi();
     return this.heroClips.size;
+  }
+
+  _getClipLabel(clipName) {
+    if (clipName === "bind") return "Bind Pose · 官方原姿";
+    const meta = this.heroClipMetaById.get(clipName);
+    return meta?.label || clipName;
   }
 
   _renderHeroAnimBar() {
     const animBar = document.getElementById("v3d-anim-bar");
+    const clipNames = Array.from(this.heroClips.keys());
+
+    if (this.animSelectEl) {
+      if (clipNames.length === 0) {
+        this.animSelectEl.innerHTML = `<option value="bind">Bind Pose · 官方绑定原姿</option>`;
+      } else {
+        const grouped = new Map();
+        for (const name of clipNames) {
+          const meta = this.heroClipMetaById.get(name);
+          const cat = meta?.category || "other";
+          if (!grouped.has(cat)) grouped.set(cat, []);
+          grouped.get(cat).push({ name, meta });
+        }
+        let html = `<option value="bind">Bind Pose · 官方绑定原姿</option>`;
+        for (const [cat, items] of grouped.entries()) {
+          const catTitle = CATEGORY_LABELS[cat] || "其他动作";
+          html += `<optgroup label="${catTitle}">`;
+          for (const { name, meta } of items) {
+            const dur = meta ? ` (${meta.duration_sec.toFixed(2)}s)` : "";
+            html += `<option value="${name}">${this._getClipLabel(name)}${dur}</option>`;
+          }
+          html += `</optgroup>`;
+        }
+        this.animSelectEl.innerHTML = html;
+        this.animSelectEl.value = this.state.heroAnim;
+      }
+    }
+
     if (!animBar) return;
 
-    if (this.heroClips.size === 0) {
-      animBar.innerHTML = `<span class="pill pill-muted">当前仅官方 Bind Pose（需导入 Dota 2 VPK 官方动作）</span>`;
+    if (clipNames.length === 0) {
+      animBar.innerHTML = `<span class="pill pill-muted">当前仅官方 Bind Pose（可导入 .glb / .fbx 动作包）</span>`;
       return;
     }
 
     const buttons = [
-      `<button class="v3d-btn ${this.state.heroAnim === "bind" ? "active" : ""}" data-hero-anim="bind">官方绑定原姿 Bind Pose</button>`,
-      ...Array.from(this.heroClips.keys()).map(
-        (name) =>
-          `<button class="v3d-btn ${this.state.heroAnim === name ? "active" : ""}" data-hero-anim="${name}">${name}</button>`
-      ),
+      `<button class="v3d-btn ${this.state.heroAnim === "bind" ? "active" : ""}" data-hero-anim="bind">Bind Pose</button>`,
+      ...clipNames.map((name) => {
+        const label = this._getClipLabel(name);
+        return `<button class="v3d-btn ${this.state.heroAnim === name ? "active" : ""}" data-hero-anim="${name}">${label}</button>`;
+      }),
     ];
     animBar.innerHTML = buttons.join("");
     animBar.querySelectorAll("[data-hero-anim]").forEach((btn) => {
       btn.addEventListener("click", () => this.playHeroClip(btn.dataset.heroAnim));
     });
+  }
+
+  _updateAnimMetaUi() {
+    const bonesEl = document.getElementById("meta-bones");
+    const countEl = document.getElementById("meta-count");
+    const durEl = document.getElementById("meta-duration");
+    const fpsEl = document.getElementById("meta-fps");
+    const sizeEl = document.getElementById("meta-size");
+    const srcEl = document.getElementById("meta-source");
+
+    const meta = this.heroClipMetaById.get(this.state.heroAnim);
+    const activeClip = this.heroClips.get(this.state.heroAnim);
+    const boneCount = this.heroAnimManifest?.skeleton_bones || Object.keys(this.bonesByName).length || 52;
+    const totalClips = this.heroClips.size;
+
+    if (bonesEl) bonesEl.textContent = `${boneCount} 骨`;
+    if (countEl) countEl.textContent = `${totalClips} 条`;
+    if (durEl) {
+      const dur = meta?.duration_sec ?? activeClip?.duration ?? 0;
+      durEl.textContent = this.state.heroAnim === "bind" ? "静态原姿" : `${dur.toFixed(2)}s`;
+    }
+    if (fpsEl) {
+      const fps = meta?.fps ?? 30.0;
+      fpsEl.textContent = this.state.heroAnim === "bind" ? "--" : `${fps.toFixed(1)} fps`;
+    }
+    if (sizeEl) {
+      const kb = this.heroAnimManifest?.glb_size_kb ?? this.data?.hero_anim_pack?.size_kb;
+      sizeEl.textContent = kb ? `${(kb / 1024).toFixed(2)} MB (${kb.toFixed(0)} KB)` : "自定义导入";
+    }
+    if (srcEl) {
+      srcEl.textContent = this.heroAnimManifest?.source_vpk_asset || this.state.heroAnimSource;
+    }
+  }
+
+  _syncTimelineUi() {
+    if (!this.timelineEl || !this.timeReadoutEl) return;
+    if (!this.heroActiveAction || this.state.heroAnim === "bind") {
+      this.timelineEl.value = "0";
+      this.timelineEl.disabled = true;
+      this.timeReadoutEl.textContent = "Bind Pose · 静态原姿";
+      return;
+    }
+    this.timelineEl.disabled = false;
+    const clip = this.heroActiveAction.getClip();
+    const dur = clip?.duration || 0;
+    const meta = this.heroClipMetaById.get(this.state.heroAnim);
+    const fps = meta?.fps || 30;
+    const totalFrames = meta?.keyframes || Math.max(1, Math.round(dur * fps));
+    const t = dur > 0 ? ((this.heroActiveAction.time % dur) + dur) % dur : 0;
+    const curFrame = dur > 0 ? Math.min(totalFrames, Math.round((t / dur) * (totalFrames - 1)) + 1) : 0;
+
+    if (!this.isScrubbing && dur > 0) {
+      this.timelineEl.value = (t / dur).toFixed(4);
+    }
+    this.timeReadoutEl.textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s · F${curFrame}/${totalFrames}`;
   }
 
   playHeroClip(clipName) {
@@ -410,16 +579,25 @@ class Workbench3DViewer {
       if (!this.state.playing) {
         this.state.playing = true;
         const playBtn = document.getElementById("v3d-play");
-        if (playBtn) playBtn.textContent = "⏸ 暂停";
+        if (playBtn) {
+          playBtn.textContent = "⏸ 暂停";
+          playBtn.classList.add("active");
+        }
       }
       const action = this.heroMixer.clipAction(this.heroClips.get(clipName));
       action.stop().reset().play();
       this.heroActiveAction = action;
     }
 
+    if (this.animSelectEl && this.animSelectEl.value !== clipName) {
+      this.animSelectEl.value = clipName;
+    }
+
     document.querySelectorAll("[data-hero-anim]").forEach((b) => {
       b.classList.toggle("active", b.dataset.heroAnim === clipName);
     });
+    this._updateAnimMetaUi();
+    this._syncTimelineUi();
     this._updateHud();
   }
 
@@ -466,7 +644,10 @@ class Workbench3DViewer {
       if (!this.state.playing) {
         this.state.playing = true;
         const playBtn = document.getElementById("v3d-play");
-        if (playBtn) playBtn.textContent = "⏸ 暂停";
+        if (playBtn) {
+          playBtn.textContent = "⏸ 暂停";
+          playBtn.classList.add("active");
+        }
       }
       const action = this.wardMixer.clipAction(this.wardClips.get(clipName));
       action.stop().reset().play();
@@ -481,7 +662,7 @@ class Workbench3DViewer {
 
   async loadFromStatus(data) {
     this.data = data;
-    if (this.loadingEl) this.loadingEl.textContent = "正在加载 Dota 2 主宰底模、52 骨蒙皮与守卫 6 轨实导动画...";
+    if (this.loadingEl) this.loadingEl.textContent = "正在加载 Dota 2 主宰底模、52 骨蒙皮与官方动作包...";
 
     try {
       // 1. Load official Dota 2 Juggernaut base body & establish master 52-bone skeleton
@@ -508,6 +689,12 @@ class Workbench3DViewer {
           }
         });
         this.heroMixer = new THREE.AnimationMixer(this.heroRoot);
+        this.skeletonHelper = new THREE.SkeletonHelper(this.heroRoot);
+        this.skeletonHelper.visible = this.state.showSkeleton;
+        this.skeletonHelper.material.depthTest = false;
+        this.skeletonHelper.renderOrder = 999;
+        this.scene.add(this.skeletonHelper);
+
         this.baseTextures = data.base_model.textures || null;
         this._applyBaseMaterial();
       }
@@ -530,7 +717,6 @@ class Workbench3DViewer {
 
           let wireMesh = null;
           if (slot.slot_id === "06_Ability2") {
-            // Keep ward's own real 8-bone skeleton + 6 baked FBX AnimationClips
             this.wardRoot = gltf.scene;
             this.wardGroup.add(this.wardRoot);
             this.wardRoot.traverse((obj) => {
@@ -589,13 +775,25 @@ class Workbench3DViewer {
         })
       );
 
-      // 3. Auto-load bundled official hero animation pack if present in status.json
+      // 3. Auto-load bundled official hero animation manifest + GLB pack
       if (data.hero_anim_pack && data.hero_anim_pack.path) {
         try {
-          const animGltf = await this.gltfLoader.loadAsync(`./${data.hero_anim_pack.path}`);
+          const manifestPath = data.hero_anim_pack.manifest_path || "data/jugg_animations.json";
+          const [manifestRes, animGltf] = await Promise.all([
+            fetch(`./${manifestPath}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+            this.gltfLoader.loadAsync(`./${data.hero_anim_pack.path}`),
+          ]);
+          if (manifestRes && Array.isArray(manifestRes.animations)) {
+            this.heroAnimManifest = manifestRes;
+            this.heroClipMetaById.clear();
+            for (const item of manifestRes.animations) {
+              this.heroClipMetaById.set(item.id, item);
+            }
+          }
           this._bindOfficialHeroClips(animGltf.animations || [], data.hero_anim_pack.path);
         } catch (animErr) {
-          console.warn("Optional hero_anim_pack load failed:", animErr);
+          console.warn("Official hero_anim_pack load failed:", animErr);
+          this._renderHeroAnimBar();
         }
       } else {
         this._renderHeroAnimBar();
@@ -709,7 +907,6 @@ class Workbench3DViewer {
             emissiveIntensity: emissiveMap ? 1.15 : 0.0,
           });
         } else {
-          // CAD-stage slots without baked UV textures yet: clean gunmetal-brass PBR (no broken placeholder swatch)
           entry.mesh.material = new THREE.MeshStandardMaterial({
             color: SLOT_COLORS[slotId] || 0xc99642,
             roughness: 0.34,
@@ -806,8 +1003,8 @@ class Workbench3DViewer {
     this.hudEl.innerHTML = `
       <span>底模: <strong>juggernaut_base (52 骨)</strong></span>
       <span>已穿戴: <strong>${activeCount} / 6</strong></span>
-      <span>英雄动作: <strong>${this.state.heroAnim === "bind" ? "官方绑定原姿" : this.state.heroAnim}</strong></span>
-      <span>守卫实导动画: <strong>${this.state.wardAnim}</strong></span>
+      <span>英雄动作: <strong>${this._getClipLabel(this.state.heroAnim)}</strong></span>
+      <span>守卫动画: <strong>${this.state.wardAnim}</strong></span>
       <span>实时面数: <strong>${activeTris.toLocaleString("en-US")} tris</strong></span>
     `;
   }
@@ -824,10 +1021,11 @@ class Workbench3DViewer {
   _animate() {
     requestAnimationFrame(() => this._animate());
     const dt = Math.min(this.clock.getDelta(), 0.05);
-    if (this.state.playing) {
+    if (this.state.playing && !this.isScrubbing) {
       const step = dt * this.state.speed;
       if (this.heroMixer && this.heroActiveAction) {
         this.heroMixer.update(step);
+        this._syncTimelineUi();
       }
       if (this.wardMixer && this.wardActiveAction) {
         this.wardMixer.update(step);

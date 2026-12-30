@@ -270,7 +270,74 @@ h1 { margin: 2px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em
 .v3d-speed-wrap strong {
   font-family: var(--mono);
   color: var(--gold-bright);
-  min-width: 32px;
+  min-width: 38px;
+}
+
+.v3d-group-grow {
+  flex: 1 1 320px;
+}
+
+.v3d-select {
+  background: var(--bg-card);
+  color: var(--gold-bright);
+  border: 1px solid var(--border-gold);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-family: var(--sans);
+  min-width: 210px;
+  cursor: pointer;
+}
+
+.v3d-select:focus {
+  outline: none;
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 2px rgba(229, 171, 72, 0.22);
+}
+
+.v3d-timeline-bar {
+  padding: 9px 16px;
+}
+
+.v3d-timeline-wrap {
+  width: 100%;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+
+.v3d-timeline-slider {
+  flex: 1 1 auto;
+  min-width: 160px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.v3d-time-readout {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--gold-bright);
+  white-space: nowrap;
+  min-width: 165px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.v3d-meta-strip {
+  padding: 8px 16px;
+  background: rgba(11, 13, 16, 0.65);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.v3d-meta-item strong {
+  color: var(--gold-bright);
+  font-weight: 600;
 }
 
 .v3d-stage {

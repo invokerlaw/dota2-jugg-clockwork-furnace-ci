@@ -28,8 +28,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate workbench JSON schema, image sizes (<= 250 KB), and privacy hygiene
+      - name: Validate workbench JSON schema, animation GLB (<= 8 MB), image budgets, and privacy hygiene
         run: python3 scripts/sync_workbench_data.py --validate-only
+
+      - name: Run workbench & official animation unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
 
   deploy:
     name: Deploy to GitHub Pages

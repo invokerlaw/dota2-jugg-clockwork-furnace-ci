@@ -27,6 +27,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SITE_DIR = REPO_ROOT / "site"
 DATA_PATH = SITE_DIR / "data" / "status.json"
+ANIM_MANIFEST_PATH = SITE_DIR / "data" / "jugg_animations.json"
 PREVIEWS_DIR = SITE_DIR / "previews"
 MODELS_DIR = SITE_DIR / "models"
 TEXTURES_DIR = SITE_DIR / "textures"
@@ -36,6 +37,8 @@ CI_HARD_LIMIT_KB = 250
 MAX_TOTAL_PREVIEWS_KB = 1500
 MAX_SINGLE_GLB_KB = 450
 MAX_TOTAL_GLB_KB = 2400
+MAX_HERO_ANIM_GLB_KB = 8192
+REQUIRED_HERO_ANIMS = {"idle", "run", "attack", "blade_fury", "omnislash", "loadout", "victory", "death"}
 
 # Official 52-bone Dota 2 Juggernaut skeleton (parent_name, world_pos_maya_cm Y-up)
 OFFICIAL_JUGG_52_BONES: list[tuple[str, str | None, tuple[float, float, float]]] = [
@@ -1451,21 +1454,66 @@ def validate() -> int:
     if total_img_bytes > MAX_TOTAL_PREVIEWS_KB * 1024:
         errors.append(f"Total previews exceed {MAX_TOTAL_PREVIEWS_KB} KB: {total_img_bytes / 1024:.1f} KB")
     if total_glb_bytes > MAX_TOTAL_GLB_KB * 1024:
-        errors.append(f"Total GLBs exceed {MAX_TOTAL_GLB_KB} KB: {total_glb_bytes / 1024:.1f} KB")
+        errors.append(f"Total slot/base GLBs exceed {MAX_TOTAL_GLB_KB} KB: {total_glb_bytes / 1024:.1f} KB")
+
+    # Validate official hero animation pack (.glb <= 8 MB) and manifest JSON
+    hero_anim_kb = 0.0
+    hero_clip_count = 0
+    hero_anim_pack = data.get("hero_anim_pack")
+    if not hero_anim_pack or not hero_anim_pack.get("path"):
+        errors.append("Missing hero_anim_pack entry in status.json")
+    else:
+        anim_glb_path = SITE_DIR / hero_anim_pack["path"]
+        if not anim_glb_path.is_file():
+            errors.append(f"Hero animation GLB not found: {hero_anim_pack['path']}")
+        else:
+            anim_sz = anim_glb_path.stat().st_size
+            hero_anim_kb = anim_sz / 1024.0
+            if anim_glb_path.read_bytes()[:4] != b"glTF":
+                errors.append(f"Invalid GLB magic header in {hero_anim_pack['path']}")
+            if anim_sz > MAX_HERO_ANIM_GLB_KB * 1024:
+                errors.append(f"Hero animation GLB exceeds {MAX_HERO_ANIM_GLB_KB} KB: {hero_anim_kb:.1f} KB")
+
+    if not ANIM_MANIFEST_PATH.is_file():
+        errors.append(f"Missing {ANIM_MANIFEST_PATH.relative_to(REPO_ROOT)}")
+    else:
+        try:
+            anim_manifest = json.loads(ANIM_MANIFEST_PATH.read_text(encoding="utf-8"))
+            if anim_manifest.get("skeleton_bones") != 52:
+                errors.append(f"jugg_animations.json skeleton_bones must be 52, got {anim_manifest.get('skeleton_bones')}")
+            anim_list = anim_manifest.get("animations", [])
+            hero_clip_count = len(anim_list)
+            anim_ids = {a.get("id") for a in anim_list if isinstance(a, dict)}
+            missing_core = sorted(REQUIRED_HERO_ANIMS - anim_ids)
+            if missing_core:
+                errors.append(f"jugg_animations.json missing core clips: {missing_core}")
+            for a in anim_list:
+                if (a.get("duration_sec") or 0) <= 0 or (a.get("fps") or 0) <= 0:
+                    errors.append(f"Invalid duration/fps for clip {a.get('id')}")
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in jugg_animations.json: {exc}")
 
     forbidden_patterns = [
         (r"/Users/[A-Za-z0-9._-]+", "local macOS path"),
-        (r"rc_\d{10,}_\d+", "internal review chain ID"),
+        (r"/home/[A-Za-z0-9._-]+", "local Linux path"),
+        (r"rc_\d{10,}_[A-Za-z0-9]+", "internal review chain ID"),
+        (r"gemini-(?:task-)?dispatch", "internal dispatch path"),
+        (r"\bomarchy\b", "internal LAN hostname"),
+        (r"(?:^|[^0-9.])(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})(?:[^0-9.]|$)", "private/Tailscale IP"),
+        (r"BEGIN (?:OPENSSH|RSA|EC|ED25519) PRIVATE KEY", "SSH private key"),
         (r"gho_[A-Za-z0-9]{20,}", "GitHub OAuth token"),
         (r"github_pat_[A-Za-z0-9_]{20,}", "GitHub PAT"),
         (r"[A-Za-z0-9._%+-]+@(?!media|keyframes|supports|import|font-face)[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "email address"),
     ]
-    for path in list(SITE_DIR.rglob("*")):
-        if path.is_file() and path.suffix in (".html", ".css", ".js", ".json"):
-            content = path.read_text(encoding="utf-8", errors="ignore")
-            for pat, label in forbidden_patterns:
-                if re.search(pat, content):
-                    errors.append(f"Privacy violation ({label}) in {path.relative_to(REPO_ROOT)}")
+    scan_paths = [p for p in SITE_DIR.rglob("*") if p.is_file() and p.suffix in (".html", ".css", ".js", ".json")]
+    wf_dir = REPO_ROOT / ".github" / "workflows"
+    if wf_dir.is_dir():
+        scan_paths.extend(p for p in wf_dir.glob("*.yml") if p.is_file())
+    for path in scan_paths:
+        content = path.read_text(encoding="utf-8", errors="ignore")
+        for pat, label in forbidden_patterns:
+            if re.search(pat, content, flags=re.IGNORECASE if label == "internal LAN hostname" else 0):
+                errors.append(f"Privacy violation ({label}) in {path.relative_to(REPO_ROOT)}")
 
     if errors:
         print("VALIDATION FAILED:", file=sys.stderr)
@@ -1476,7 +1524,8 @@ def validate() -> int:
     print(
         f"VALIDATION PASSED: {len(slots)} slots, "
         f"{sum(len(s.get('previews', [])) for s in slots)} previews ({total_img_bytes / 1024:.1f} KB), "
-        f"{sum(1 for s in slots if s.get('model')) + 1} GLB models ({total_glb_bytes / 1024:.1f} KB), "
+        f"{sum(1 for s in slots if s.get('model')) + 1} slot/base GLBs ({total_glb_bytes / 1024:.1f} KB), "
+        f"hero anim GLB ({hero_anim_kb:.1f} KB, {hero_clip_count} clips), "
         f"0 privacy violations."
     )
     return 0

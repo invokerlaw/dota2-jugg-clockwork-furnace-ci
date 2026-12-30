@@ -44,46 +44,78 @@
     </section>
 
     <!-- Live 3D Dota 2 Base + Skinned Animation Try-On Viewport -->
-    <section class="section" id="section-3d" aria-label="实时 3D 试穿与动作复用检视器">
+    <section class="section" id="section-3d" aria-label="实时 3D 试穿与主宰官方动作检视器">
       <div class="section-head section-head-wrap">
         <div>
-          <h2>实时 3D 试穿与动作复用视口（Dota 2 主宰底模 + 52 骨蒙皮）</h2>
-          <span class="section-sub">左键旋转 · 滚轮缩放 · 右键平移 · 实时切换槽位穿戴与 Dota 2 动作（支持 0.2x 慢放与 X-Ray 查穿模）</span>
+          <h2>主宰官方动作 3D 预览器 &amp; 6 槽位试穿视口（52 骨实导动画）</h2>
+          <span class="section-sub">左键旋转 · 滚轮缩放 · 右键平移 · 内置 Dota 2 VPK 官方主宰 17 轨核心动作，支持 0.25x 慢放、时间轴拖拽与 52 骨线框叠加</span>
         </div>
         <div class="v3d-cam-bar">
           <button class="v3d-btn" data-cam="iso">3/4 轴测</button>
           <button class="v3d-btn" data-cam="front">正面</button>
           <button class="v3d-btn" data-cam="side">左侧</button>
           <button class="v3d-btn" data-cam="back">背面</button>
+          <button class="v3d-btn" id="v3d-reset-cam" title="恢复默认 3/4 视角">↺ 视角复位</button>
+          <button class="v3d-btn" id="v3d-skeleton-toggle" title="叠加显示 52 根主宰骨骼实时线框">🦴 骨骼线框</button>
           <button class="v3d-btn" id="v3d-spin">自动转台</button>
         </div>
       </div>
 
       <div class="v3d-shell" id="v3d-dropzone">
         <div class="v3d-toolbar">
-          <div class="v3d-group">
-            <span class="v3d-label">英雄官方动作 (AnimationMixer)</span>
-            <div class="v3d-btn-row" id="v3d-anim-bar">
-              <span class="pill pill-muted">当前仅官方 Bind Pose（需导入 Dota 2 VPK 官方动作）</span>
-            </div>
-            <label class="v3d-btn v3d-import-btn" for="v3d-anim-file" title="支持拖入或选择从 Dota 2 VPK 导出的官方 juggernaut.glb / .fbx 动作包">
-              ＋ 导入官方动作 (.glb / .fbx)
+          <div class="v3d-group v3d-group-grow">
+            <span class="v3d-label">主宰官方动作</span>
+            <select id="v3d-anim-select" class="v3d-select" aria-label="选择主宰官方动作">
+              <option value="bind">加载官方动作中...</option>
+            </select>
+            <label class="v3d-btn v3d-import-btn" for="v3d-anim-file" title="支持拖入或选择自定义 .glb / .fbx 动作包覆盖预览">
+              ＋ 导入自定义 (.glb / .fbx)
             </label>
             <input type="file" id="v3d-anim-file" accept=".glb,.gltf,.fbx" hidden />
           </div>
 
           <div class="v3d-group v3d-playback">
             <button class="v3d-btn active" id="v3d-play">⏸ 暂停</button>
+            <div class="v3d-btn-row" role="group" aria-label="倍速调节">
+              <button class="v3d-btn" data-speed="0.25">0.25x</button>
+              <button class="v3d-btn" data-speed="0.5">0.5x</button>
+              <button class="v3d-btn active" data-speed="1">1x</button>
+            </div>
             <label class="v3d-speed-wrap">
-              <span>速度</span>
-              <input type="range" id="v3d-speed" min="0.2" max="1.5" step="0.1" value="1.0" />
-              <strong id="v3d-speed-val">1.0x</strong>
+              <input type="range" id="v3d-speed" min="0.25" max="1.5" step="0.05" value="1.0" aria-label="播放倍速细调" />
+              <strong id="v3d-speed-val">1.00x</strong>
             </label>
           </div>
         </div>
 
+        <div class="v3d-toolbar v3d-toolbar-sub v3d-timeline-bar">
+          <div class="v3d-group v3d-timeline-wrap">
+            <span class="v3d-label">时间轴</span>
+            <input type="range" id="v3d-timeline" class="v3d-timeline-slider" min="0" max="1" step="0.001" value="0" aria-label="动作时间轴拖拽" />
+            <span id="v3d-time-readout" class="v3d-time-readout">0.00s / 0.00s · F0/0</span>
+          </div>
+        </div>
+
+        <div class="v3d-toolbar v3d-toolbar-sub">
+          <div class="v3d-group">
+            <span class="v3d-label">快捷切换</span>
+            <div class="v3d-btn-row" id="v3d-anim-bar">
+              <span class="pill pill-muted">正在加载官方主宰动作包...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="v3d-meta-strip" id="v3d-anim-meta" aria-label="官方动作元数据">
+          <span class="v3d-meta-item">骨骼数: <strong id="meta-bones">52 骨</strong></span>
+          <span class="v3d-meta-item">官方动作总数: <strong id="meta-count">--</strong></span>
+          <span class="v3d-meta-item">当前时长: <strong id="meta-duration">--</strong></span>
+          <span class="v3d-meta-item">帧率: <strong id="meta-fps">--</strong></span>
+          <span class="v3d-meta-item">动作包体积: <strong id="meta-size">--</strong></span>
+          <span class="v3d-meta-item">来源: <strong id="meta-source">Dota 2 VPK (juggernaut.vmdl_c)</strong></span>
+        </div>
+
         <div class="v3d-notice" id="v3d-anim-notice">
-          英雄动作说明：Valve 公开工坊参考包 <code>juggernaut_econ.fbx</code> 仅含 52 骨绑定原姿、不含 <code>.vanim_c</code> 动作，因此未导入官方动作前英雄保持静止；请将 Dota 2 VPK 经 Source 2 Viewer 导出的官方 <code>juggernaut.glb</code> / <code>.fbx</code> 拖入视口或点击右上角导入。右侧 <code>06_Ability2</code> 治疗守卫已内置 6 轨实导 FBX 动画，点击下方按钮可立即播放。
+          正在从 <code>models/juggernaut_anims.glb</code> 加载 Dota 2 官方主宰 52 骨动画轨道，加载完成后将通过 <code>THREE.AnimationMixer</code> 实时驱动底模与全部穿戴槽位。
         </div>
 
         <div class="v3d-toolbar v3d-toolbar-sub">
