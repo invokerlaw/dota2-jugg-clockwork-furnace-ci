@@ -389,6 +389,8 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
     def test_sync_preserves_removed_worktree_assets_and_metadata(self) -> None:
         orig_status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
         orig_ward = next(s for s in orig_status["slots"] if s["slot_id"] == "06_Ability2")
+        orig_legs = next(s for s in orig_status["slots"] if s["slot_id"] == "04_Legs")
+        orig_head = next(s for s in orig_status["slots"] if s["slot_id"] == "01_Head")
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
             tmp_site = tmp_root / "site"
@@ -415,6 +417,53 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
             self.assertIsNotNone(ward["model"])
             self.assertEqual(ward["model"]["path"], "models/06_ward_lod0.glb")
             self.assertEqual(ward["model"].get("anim_clips"), orig_ward["model"].get("anim_clips"))
+
+            legs = next(s for s in payload["slots"] if s["slot_id"] == "04_Legs")
+            self.assertEqual(legs["commit"], "9c27a63")
+            self.assertEqual(legs["branch"], "feat/cad-clay-04-legs-bom")
+            self.assertEqual(legs["status"], "passed")
+            self.assertIn("CARBON R3 Approved", legs["status_label"])
+            self.assertEqual(legs["lod0_tris"], 2000)
+            self.assertEqual(legs["lod1_tris"], 780)
+            self.assertEqual(legs["floating_count"], 0)
+            self.assertEqual(legs["iou"]["front"], 88.18)
+            self.assertEqual(legs["iou"]["side"], 85.11)
+            self.assertEqual(legs["iou"]["back_or_top"], 88.97)
+            self.assertEqual(len(legs["previews"]), 3)
+            self.assertIsNotNone(legs["model"])
+            self.assertEqual(legs["model"]["path"], "models/04_legs_lod0.glb")
+            self.assertEqual(legs["model"]["triangles"], orig_legs["model"]["triangles"])
+            for p in legs["previews"]:
+                self.assertTrue((tmp_site / p["path"]).is_file(), f"Missing preserved preview {p['path']}")
+                self.assertLessEqual((tmp_site / p["path"]).stat().st_size, 500 * 1024)
+
+            head = next(s for s in payload["slots"] if s["slot_id"] == "01_Head")
+            self.assertEqual(head["texture_stage"], orig_head["texture_stage"])
+            self.assertEqual(head["textures"], orig_head["textures"])
+
+    def test_04_legs_r3_approved_assets_and_metadata(self) -> None:
+        status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
+        legs = next(s for s in status["slots"] if s["slot_id"] == "04_Legs")
+        self.assertEqual(legs["commit"], "9c27a63")
+        self.assertEqual(legs["branch"], "feat/cad-clay-04-legs-bom")
+        self.assertEqual(legs["status"], "passed")
+        self.assertIn("CARBON R3 Approved", legs["status_label"])
+        self.assertEqual(legs["blockers"], [])
+        self.assertEqual(legs["lod0_tris"], 2000)
+        self.assertEqual(legs["lod1_tris"], 780)
+        self.assertEqual(legs["floating_count"], 0)
+        self.assertEqual(legs["iou"]["front"], 88.18)
+        self.assertEqual(legs["iou"]["side"], 85.11)
+        self.assertEqual(legs["iou"]["back_or_top"], 88.97)
+        self.assertEqual(legs["iou"]["mean"], 87.42)
+        self.assertEqual(len(legs["previews"]), 3)
+        for p in legs["previews"]:
+            img_path = SITE_DIR / p["path"]
+            self.assertTrue(img_path.is_file(), f"Missing 04_Legs preview: {p['path']}")
+            self.assertLessEqual(img_path.stat().st_size, 500 * 1024)
+        legs_glb = SITE_DIR / legs["model"]["path"]
+        self.assertTrue(legs_glb.is_file(), "Missing site/models/04_legs_lod0.glb")
+        self.assertEqual(legs_glb.read_bytes()[:4], b"glTF")
 
 
 if __name__ == "__main__":

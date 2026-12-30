@@ -3,7 +3,7 @@
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
     "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
-    "generated_at_utc": "2026-12-30T17:11:07Z",
+    "generated_at_utc": "2026-12-30T18:36:11Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
   },
   "base_model": {
@@ -26,12 +26,12 @@
   "summary": {
     "total_slots": 6,
     "sdk_passed_slots": 5,
-    "mean_3view_iou_pct": 78.9,
+    "mean_3view_iou_pct": 79.01,
     "max_skewness_p95": 0.4339,
     "total_floating_parts": 0,
-    "preview_total_kb": 1128.2,
-    "preview_count": 12,
-    "model_total_kb": 1147.9,
+    "preview_total_kb": 1223.5,
+    "preview_count": 13,
+    "model_total_kb": 1155.2,
     "model_count": 7
   },
   "slots": [
@@ -211,10 +211,10 @@
       "title": "04_Legs · Articulated Tassets",
       "subtitle": "7-Part Coons-Wall Armor & 13-Bone Rig [L01..L07]",
       "branch": "feat/cad-clay-04-legs-bom",
-      "commit": "cfd8a59",
-      "updated_at": "2026-12-31T00:39:29+08:00",
+      "commit": "9c27a63",
+      "updated_at": "2026-12-31T02:16:27+08:00",
       "status": "passed",
-      "status_label": "全达标 · 三视图 IoU >= 85%",
+      "status_label": "CARBON R3 Approved · 旧工作树已清理",
       "bom_count": 7,
       "sdk_passed": true,
       "lod0_tris": 2000,
@@ -222,40 +222,43 @@
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 87.13,
-        "side": 85.18,
-        "back_or_top": 87.97,
-        "mean": 86.76
+        "front": 88.18,
+        "side": 85.11,
+        "back_or_top": 88.97,
+        "mean": 87.42
       },
-      "skewness_p95": 0.4012,
+      "skewness_p95": 0.4031,
       "envelope_error_mm": null,
-      "envelope_note": "LoD0/1 盒差 10.64 mm",
+      "envelope_note": "LoD0/1 盒差 11.39 mm",
       "floating_count": 0,
       "resolved_items": [
-        "三视图等比 IoU 全线 >= 85.0%（前 87.13% / 侧 85.18% / 背 87.97%，均值 86.76%）",
-        "真实 Coons 曲面壁厚 + 13 骨骼刚性绑骨，100% 纯四边面（LoD0 2000 / LoD1 780 tris）",
-        "Skewness p95 = 0.4012，0 凹面、0 非流形边、0 全配对零件穿插"
+        "CARBON R3 终审通过（9c27a63），旧工作树已安全清理并保留 04_legs_lod0.glb 与 3 张 R3 审计图板",
+        "三视图等比 IoU 全线 >= 85.0%（前 88.18% / 侧 85.11% / 背 88.97%，均值 87.42%），extra_floating_islands = 0",
+        "真实 Coons 曲面壁厚 + 13 骨骼刚性绑骨，100% 纯四边面（LoD0 2000 / LoD1 780 tris），Skewness p95 = 0.4031"
       ],
-      "blockers": [
-        "待与 02_Back / 03_Arms 合体后补跑全套 12 姿势下摆碰撞回归"
-      ],
+      "blockers": [],
       "previews": [
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/04_legs_assembled.webp",
-          "size_kb": 98.4
+          "size_kb": 98.3
+        },
+        {
+          "label": "Per-Component 3-View Matrix",
+          "path": "previews/04_legs_3view_matrix.webp",
+          "size_kb": 95.2
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/04_legs_exploded.webp",
-          "size_kb": 71.4
+          "size_kb": 71.6
         }
       ],
       "model": {
         "path": "models/04_legs_lod0.glb",
-        "size_kb": 123.3,
+        "size_kb": 130.6,
         "triangles": 2000,
-        "vertices": 2034,
+        "vertices": 2178,
         "skinned": true
       },
       "texture_stage": "cad_unbaked",
@@ -417,6 +420,12 @@
     }
   ],
   "evolution_log": [
+    {
+      "date": "2026-12-30",
+      "tag": "SYNC",
+      "title": "04_Legs CARBON R3 终审通过（9c27a63）同步固化 + 旧工作树清理（8 → 5）",
+      "detail": "同步已通过 CARBON R3 终审的 04_Legs（9c27a63，三视图 IoU 88.18% / 85.11% / 88.97%，均值 87.42%，extra_floating_islands = 0）GLB 模型与 3 张 R3 审计图板；安全清理 -wt-relay-vhull 与 2 个旧工作树（8 → 5），双过审槽位（04_Legs@9c27a63、06_Ability2@d6053fe）离线固化保护验证通过。"
+    },
     {
       "date": "2026-12-30",
       "tag": "SYNC",

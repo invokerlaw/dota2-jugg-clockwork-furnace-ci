@@ -202,18 +202,17 @@ SLOT_SPECS = [
         "fallback_bone": "root",
         "boards": [
             ("Assembly & 2x Macro", "docs/relay_audits/cad_clay_04_legs/03_assembled_clay_zebra_and_2x_macro.jpg", "04_legs_assembled.webp"),
+            ("Per-Component 3-View Matrix", "docs/relay_audits/cad_clay_04_legs/02_per_component_3view_clay_matrix.jpg", "04_legs_3view_matrix.webp"),
             ("BOM Exploded Wireframe", "docs/relay_audits/cad_clay_04_legs/01_bom_exploded_clay_wireframe.jpg", "04_legs_exploded.webp"),
         ],
         "status": "passed",
-        "status_label": "全达标 · 三视图 IoU >= 85%",
+        "status_label": "CARBON R3 Approved · 旧工作树已清理",
         "resolved_items": [
-            "三视图等比 IoU 全线 >= 85.0%（前 87.13% / 侧 85.18% / 背 87.97%，均值 86.76%）",
-            "真实 Coons 曲面壁厚 + 13 骨骼刚性绑骨，100% 纯四边面（LoD0 2000 / LoD1 780 tris）",
-            "Skewness p95 = 0.4012，0 凹面、0 非流形边、0 全配对零件穿插",
+            "CARBON R3 终审通过（9c27a63），旧工作树已安全清理并保留 04_legs_lod0.glb 与 3 张 R3 审计图板",
+            "三视图等比 IoU 全线 >= 85.0%（前 88.18% / 侧 85.11% / 背 88.97%，均值 87.42%），extra_floating_islands = 0",
+            "真实 Coons 曲面壁厚 + 13 骨骼刚性绑骨，100% 纯四边面（LoD0 2000 / LoD1 780 tris），Skewness p95 = 0.4031",
         ],
-        "blockers": [
-            "待与 02_Back / 03_Arms 合体后补跑全套 12 姿势下摆碰撞回归",
-        ],
+        "blockers": [],
     },
     {
         "slot_id": "05_Weapon",
@@ -275,6 +274,12 @@ QA_GATES = [
 ]
 
 EVOLUTION_LOG = [
+    {
+        "date": "2026-12-30",
+        "tag": "SYNC",
+        "title": "04_Legs CARBON R3 终审通过（9c27a63）同步固化 + 旧工作树清理（8 → 5）",
+        "detail": "同步已通过 CARBON R3 终审的 04_Legs（9c27a63，三视图 IoU 88.18% / 85.11% / 88.97%，均值 87.42%，extra_floating_islands = 0）GLB 模型与 3 张 R3 审计图板；安全清理 -wt-relay-vhull 与 2 个旧工作树（8 → 5），双过审槽位（04_Legs@9c27a63、06_Ability2@d6053fe）离线固化保护验证通过。",
+    },
     {
         "date": "2026-12-30",
         "tag": "SYNC",
@@ -1120,7 +1125,9 @@ def _extract_metrics(slot_id: str, raw: dict[str, Any]) -> dict[str, Any]:
         }
         bbox_delta = raw.get("lod0_vs_lod1_bbox_diff_mm", {}).get("max_axis_delta_mm")
         out["envelope_note"] = f"LoD0/1 盒差 {bbox_delta} mm" if bbox_delta is not None else "Coons 4mm"
-        out["floating_count"] = int(raw.get("lod0", {}).get("topology", {}).get("loose_verts", 0))
+        loose_verts = int(raw.get("lod0", {}).get("topology", {}).get("loose_verts", 0))
+        extra_islands = int(siou.get("floating_islands_gate", {}).get("total_extra_floating_islands", 0))
+        out["floating_count"] = loose_verts + extra_islands
 
     elif slot_id == "05_Weapon":
         out["bom_count"] = len(raw.get("components_lod0", {})) or 7
@@ -1387,46 +1394,58 @@ def sync(
         texture_stage = "cad_unbaked"
         mkey = SLOT_MAT_KEY.get(spec["slot_id"])
         if mkey:
-            mdir = next((r / mkey for r in mat_roots if (r / mkey).is_dir()), None)
-            if mdir is not None:
+            baked_mdir: Path | None = None
+            tmp_color = TEXTURES_DIR / f".{mkey}_color.tmp.webp"
+            for r in mat_roots:
+                cand = r / mkey
+                if not cand.is_dir():
+                    continue
+                rel_try = _compress_texture_webp(cand / f"{mkey}_color.tga", tmp_color, max_dim=512, quality=86)
+                if rel_try and tmp_color.is_file() and tmp_color.stat().st_size >= 8192:
+                    baked_mdir = cand
+                    break
+            if baked_mdir is not None:
                 color_dst = TEXTURES_DIR / f"{mkey}_color.webp"
-                color_rel = _compress_texture_webp(
-                    mdir / f"{mkey}_color.tga",
-                    color_dst,
-                    max_dim=512,
-                    quality=86,
-                )
-                if color_rel and color_dst.is_file() and color_dst.stat().st_size >= 8192:
-                    texture_stage = "baked_pbr"
-                    slot_textures["color"] = color_rel
-                    for ch, suffix in [
-                        ("normal", "_normal.tga"),
-                        ("metalness", "_metalnessMask.tga"),
-                        ("emissive", "_selfIllumMask.tga"),
-                    ]:
-                        rel = _compress_texture_webp(
-                            mdir / f"{mkey}{suffix}",
-                            TEXTURES_DIR / f"{mkey}_{ch}.webp",
-                            max_dim=512,
-                            quality=86,
-                        )
-                        if rel:
-                            slot_textures[ch] = rel
+                tmp_color.replace(color_dst)
+                texture_stage = "baked_pbr"
+                slot_textures["color"] = f"textures/{color_dst.name}"
+                for ch, suffix in [
+                    ("normal", "_normal.tga"),
+                    ("metalness", "_metalnessMask.tga"),
+                    ("emissive", "_selfIllumMask.tga"),
+                ]:
+                    rel = _compress_texture_webp(
+                        baked_mdir / f"{mkey}{suffix}",
+                        TEXTURES_DIR / f"{mkey}_{ch}.webp",
+                        max_dim=512,
+                        quality=86,
+                    )
+                    if rel:
+                        slot_textures[ch] = rel
+            else:
+                if tmp_color.is_file():
+                    tmp_color.unlink()
+                existing_color = TEXTURES_DIR / f"{mkey}_color.webp"
+                if (
+                    prev_slot
+                    and isinstance(prev_slot.get("textures"), dict)
+                    and existing_color.is_file()
+                    and existing_color.stat().st_size >= 8192
+                ):
+                    kept_tex = {
+                        ch: rel
+                        for ch, rel in prev_slot["textures"].items()
+                        if isinstance(rel, str) and (SITE_DIR / rel).is_file()
+                    }
+                    if kept_tex:
+                        slot_textures = kept_tex
+                        texture_stage = str(prev_slot.get("texture_stage") or "baked_pbr")
                 else:
                     # Clean up placeholder swatch WebPs so CAD-stage slots never get mismatched 4-quadrant emissive blobs
                     for ch in ("color", "normal", "metalness", "emissive"):
                         stale = TEXTURES_DIR / f"{mkey}_{ch}.webp"
                         if stale.is_file():
                             stale.unlink()
-            elif prev_slot and isinstance(prev_slot.get("textures"), dict):
-                kept_tex = {
-                    ch: rel
-                    for ch, rel in prev_slot["textures"].items()
-                    if isinstance(rel, str) and (SITE_DIR / rel).is_file()
-                }
-                if kept_tex:
-                    slot_textures = kept_tex
-                    texture_stage = str(prev_slot.get("texture_stage") or "baked_pbr")
 
         model_info = None
         fbx_file = wt_dir / spec["fbx_rel"]
