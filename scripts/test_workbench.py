@@ -227,6 +227,164 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
         self.assertIn("dur - 1e-4", js)
         self.assertIn('"pointercancel"', js)
         self.assertIn('"blur"', js)
+        # Ensure master skeleton world matrices are flushed before binding slot SkinnedMeshes
+        self.assertIn("this.heroRoot.updateMatrixWorld(true)", js)
+        self.assertIn("getRigDiagnostics()", js)
+
+    def test_zero_cdn_vendored_three_and_cache_busting(self) -> None:
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        app_js = (SITE_DIR / "app.js").read_text(encoding="utf-8")
+        viewer_js = VIEWER_JS.read_text(encoding="utf-8")
+
+        self.assertNotIn("cdn.jsdelivr.net", html, "site/index.html must not depend on external jsDelivr CDN")
+        self.assertIn("./vendor/three/build/three.module.min.js", html)
+        self.assertIn("./vendor/three/examples/jsm/", html)
+
+        required_vendor_files = [
+            "build/three.module.min.js",
+            "examples/jsm/controls/OrbitControls.js",
+            "examples/jsm/loaders/GLTFLoader.js",
+            "examples/jsm/loaders/FBXLoader.js",
+            "examples/jsm/environments/RoomEnvironment.js",
+            "examples/jsm/utils/BufferGeometryUtils.js",
+            "examples/jsm/libs/fflate.module.js",
+            "examples/jsm/curves/NURBSCurve.js",
+            "examples/jsm/curves/NURBSUtils.js",
+        ]
+        for rel in required_vendor_files:
+            self.assertTrue((SITE_DIR / "vendor" / "three" / rel).is_file(), f"Missing vendored Three.js file: {rel}")
+
+        # Unified cache-busting query string on static assets & loaders
+        self.assertIn("styles.css?v=", html)
+        self.assertIn("app.js?v=", html)
+        self.assertIn("viewer3d.js?v=", html)
+        self.assertIn('withVer("./data/status.json")', app_js)
+        self.assertIn("this._withVer(", viewer_js)
+
+    def test_weapon_bind_and_animated_grip_within_35mm(self) -> None:
+        weapon_glb = SITE_DIR / "models" / "05_weapon_lod0.glb"
+        self.assertTrue(weapon_glb.is_file(), "Missing site/models/05_weapon_lod0.glb")
+
+        # 1. Measure Bind Pose W06 Tsuka grip center from 05_weapon_lod0.glb
+        w_gltf, w_bin = _load_glb(weapon_glb)
+        pos_acc_idx = w_gltf["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+        pos_acc = w_gltf["accessors"][pos_acc_idx]
+        pos_bv = w_gltf["bufferViews"][pos_acc["bufferView"]]
+        pos_off = pos_bv.get("byteOffset", 0) + pos_acc.get("byteOffset", 0)
+        verts = [
+            struct.unpack_from("<3f", w_bin, pos_off + i * 12)
+            for i in range(pos_acc["count"])
+        ]
+        y_min = min(v[1] for v in verts)
+        grip_verts = [v for v in verts if 0.06 <= (v[1] - y_min) <= 0.25]
+        self.assertGreater(len(grip_verts), 10, "Insufficient W06 Tsuka grip vertices in 05_weapon_lod0.glb")
+        grip_bind = tuple(sum(v[k] for v in grip_verts) / len(grip_verts) for k in range(3))
+
+        right_palm_bind = sync_workbench_data.RIGHT_PALM_BIND_M
+        bind_dist_mm = math.dist(grip_bind, right_palm_bind) * 1000.0
+        self.assertLessEqual(bind_dist_mm, 35.0, f"Bind Pose weapon grip-to-palm {bind_dist_mm:.2f} mm > 35 mm")
+
+        # 2. Verify animated FK grip-to-palm <= 35 mm across all frames of core clips
+        a_gltf, a_bin = _load_glb(ANIM_GLB)
+        nodes = a_gltf["nodes"]
+        name_to_idx = {n["name"]: i for i, n in enumerate(nodes)}
+        parent_of = [-1] * len(nodes)
+        for p_idx, node in enumerate(nodes):
+            for c_idx in node.get("children", []):
+                parent_of[c_idx] = p_idx
+        bind_t = [tuple(n.get("translation", [0.0, 0.0, 0.0])) for n in nodes]
+        bind_r = [tuple(n.get("rotation", [0.0, 0.0, 0.0, 1.0])) for n in nodes]
+
+        def q_mul(a, b):
+            ax, ay, az, aw = a
+            bx, by, bz, bw = b
+            return (
+                aw * bx + ax * bw + ay * bz - az * by,
+                aw * by - ax * bz + ay * bw + az * bx,
+                aw * bz + ax * by - ay * bx + az * bw,
+                aw * bw - ax * bx - ay * by - az * bz,
+            )
+
+        def q_rot(q, v):
+            vx, vy, vz = v
+            qx, qy, qz, qw = q
+            tx = 2.0 * (qy * vz - qz * vy)
+            ty = 2.0 * (qz * vx - qx * vz)
+            tz = 2.0 * (qx * vy - qy * vx)
+            return (
+                vx + qw * tx + (qy * tz - qz * ty),
+                vy + qw * ty + (qz * tx - qx * tz),
+                vz + qw * tz + (qx * ty - qy * tx),
+            )
+
+        def read_vec(acc_idx, n_comp):
+            acc = a_gltf["accessors"][acc_idx]
+            bv = a_gltf["bufferViews"][acc["bufferView"]]
+            off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            fmt = f"<{n_comp}f"
+            stride = n_comp * 4
+            return [struct.unpack_from(fmt, a_bin, off + i * stride) for i in range(acc["count"])]
+
+        def fk_world(lt, lr):
+            wt = [None] * len(nodes)
+            wr = [None] * len(nodes)
+
+            def solve(i):
+                if wt[i] is not None:
+                    return
+                p = parent_of[i]
+                if p < 0:
+                    wt[i] = lt[i]
+                    wr[i] = lr[i]
+                else:
+                    solve(p)
+                    rt = q_rot(wr[p], lt[i])
+                    wt[i] = (wt[p][0] + rt[0], wt[p][1] + rt[1], wt[p][2] + rt[2])
+                    wr[i] = q_mul(wr[p], lr[i])
+
+            for i in range(len(nodes)):
+                solve(i)
+            return wt, wr
+
+        bind_wt, _ = fk_world(bind_t, bind_r)
+        sw_idx = name_to_idx["sword_1"]
+        wr_idx = name_to_idx["wrist_R"]
+        m0_idx = name_to_idx["mid_0_R"]
+        grip_local_in_sw = tuple(grip_bind[k] - bind_wt[sw_idx][k] for k in range(3))
+
+        anims_by_name = {a["name"]: a for a in a_gltf["animations"]}
+        for clip_name in ("idle", "run", "attack", "blade_fury", "omnislash", "loadout"):
+            anim = anims_by_name[clip_name]
+            t_tracks = {}
+            r_tracks = {}
+            n_frames = 0
+            for ch in anim["channels"]:
+                n_idx = ch["target"]["node"]
+                path = ch["target"]["path"]
+                out_idx = anim["samplers"][ch["sampler"]]["output"]
+                if path == "translation":
+                    vals = read_vec(out_idx, 3)
+                    t_tracks[n_idx] = vals
+                    n_frames = max(n_frames, len(vals))
+                elif path == "rotation":
+                    vals = read_vec(out_idx, 4)
+                    r_tracks[n_idx] = vals
+                    n_frames = max(n_frames, len(vals))
+
+            max_mm = 0.0
+            for f in range(n_frames):
+                lt = [t_tracks[i][min(f, len(t_tracks[i]) - 1)] if i in t_tracks else bind_t[i] for i in range(len(nodes))]
+                lr = [r_tracks[i][min(f, len(r_tracks[i]) - 1)] if i in r_tracks else bind_r[i] for i in range(len(nodes))]
+                wt, wr = fk_world(lt, lr)
+                palm = tuple(0.5 * (wt[wr_idx][k] + wt[m0_idx][k]) for k in range(3))
+                rg = q_rot(wr[sw_idx], grip_local_in_sw)
+                grip_w = tuple(wt[sw_idx][k] + rg[k] for k in range(3))
+                max_mm = max(max_mm, math.dist(grip_w, palm) * 1000.0)
+            self.assertLessEqual(
+                max_mm,
+                35.0,
+                f"Clip '{clip_name}' max grip-to-palm distance {max_mm:.2f} mm > 35 mm",
+            )
 
 
 if __name__ == "__main__":

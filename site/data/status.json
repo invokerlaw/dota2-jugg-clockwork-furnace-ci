@@ -3,14 +3,12 @@
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
     "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
-    "generated_at_utc": "2026-12-30T12:41:26Z",
+    "generated_at_utc": "2026-12-30T15:01:00Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci"
   },
   "base_model": {
     "path": "models/juggernaut_base.glb",
     "size_kb": 85.4,
-    "triangles": 2010,
-    "vertices": 1285,
     "skinned": true,
     "textures": {
       "color": "textures/juggernaut_base_color.webp",
@@ -20,20 +18,20 @@
   "hero_anim_pack": {
     "path": "models/juggernaut_anims.glb",
     "manifest_path": "data/jugg_animations.json",
-    "size_kb": 1841.8,
+    "size_kb": 1859.0,
     "skeleton_bones": 52,
     "clip_count": 17,
     "source_vpk_asset": "game/dota/pak01_dir.vpk :: models/heroes/juggernaut/juggernaut.vmdl_c"
   },
   "summary": {
     "total_slots": 6,
-    "sdk_passed_slots": 4,
-    "mean_3view_iou_pct": 76.99,
-    "max_skewness_p95": 0.4772,
-    "total_floating_parts": 2,
-    "preview_total_kb": 1141.1,
+    "sdk_passed_slots": 5,
+    "mean_3view_iou_pct": 78.54,
+    "max_skewness_p95": 0.4474,
+    "total_floating_parts": 0,
+    "preview_total_kb": 1139.8,
     "preview_count": 12,
-    "model_total_kb": 1166.0,
+    "model_total_kb": 1193.5,
     "model_count": 7
   },
   "slots": [
@@ -48,17 +46,17 @@
       "status_label": "CAD BOM 已过审 · W4 收口中",
       "bom_count": 10,
       "sdk_passed": false,
-      "lod0_tris": 2752,
-      "lod1_tris": 1180,
+      "lod0_tris": 2828,
+      "lod1_tris": 1192,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 85.22,
-        "side": 74.91,
+        "front": 79.43,
+        "side": 79.3,
         "back_or_top": null,
-        "mean": 80.06
+        "mean": 79.37
       },
-      "skewness_p95": 0.4772,
+      "skewness_p95": 0.4017,
       "envelope_error_mm": null,
       "envelope_note": "Rig Envelope OK (0 err)",
       "floating_count": 0,
@@ -75,19 +73,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/01_head_assembled.webp",
-          "size_kb": 130.3
+          "size_kb": 128.7
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/01_head_exploded.webp",
-          "size_kb": 82.9
+          "size_kb": 81.6
         }
       ],
       "model": {
         "path": "models/01_head_lod0.glb",
-        "size_kb": 188.2,
-        "triangles": 2752,
-        "vertices": 3224,
+        "size_kb": 207.6,
+        "triangles": 2828,
+        "vertices": 3598,
         "skinned": true
       },
       "texture_stage": "baked_pbr",
@@ -159,26 +157,26 @@
       "title": "03_Arms · Hydraulic Gauntlets",
       "subtitle": "7-Part Anti-Roughness v2.5 CNC BOM [A01..A07]",
       "branch": "feat/cad-clay-03-arms-bom",
-      "commit": "65323e8",
-      "updated_at": "2026-12-30T16:14:32+08:00",
+      "commit": "5199075",
+      "updated_at": "2026-12-30T20:42:25+08:00",
       "status": "in_progress",
       "status_label": "v2.5 去砖化重构完成 · 送审中",
       "bom_count": 7,
       "sdk_passed": true,
-      "lod0_tris": 1480,
-      "lod1_tris": 600,
+      "lod0_tris": 1496,
+      "lod1_tris": 576,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 76.45,
-        "side": 76.41,
-        "back_or_top": 78.22,
-        "mean": 77.03
+        "front": 83.88,
+        "side": 80.74,
+        "back_or_top": 83.95,
+        "mean": 82.86
       },
-      "skewness_p95": 0.3968,
-      "envelope_error_mm": 3.962,
-      "envelope_note": "p95 3.962 mm (<=2.0)",
-      "floating_count": 2,
+      "skewness_p95": 0.2322,
+      "envelope_error_mm": 1.064,
+      "envelope_note": "p95 1.064 mm (<=2.0)",
+      "floating_count": 0,
       "resolved_items": [
         "v2.5 抗粗糙重构：16 段肩甲弧面 + 双 8 段液压管 + 45° 加权法线",
         "HiPoly→LoD0 包络误差 p95 = 1.492 mm（均值 0.916 mm <= 2.0 mm）",
@@ -191,19 +189,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/03_arms_assembled.webp",
-          "size_kb": 88.9
+          "size_kb": 84.8
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/03_arms_exploded.webp",
-          "size_kb": 65.4
+          "size_kb": 64.5
         }
       ],
       "model": {
         "path": "models/03_arms_lod0.glb",
-        "size_kb": 115.1,
-        "triangles": 1480,
-        "vertices": 1932,
+        "size_kb": 123.8,
+        "triangles": 1496,
+        "vertices": 2102,
         "skinned": true
       },
       "texture_stage": "cad_unbaked",
@@ -214,25 +212,25 @@
       "title": "04_Legs · Articulated Tassets",
       "subtitle": "7-Part Coons-Wall Armor & 13-Bone Rig [L01..L07]",
       "branch": "feat/cad-clay-04-legs-bom",
-      "commit": "1ec106a",
-      "updated_at": "2026-12-30T12:32:19+08:00",
+      "commit": "7a5a446",
+      "updated_at": "2026-12-30T21:58:08+08:00",
       "status": "passed",
       "status_label": "R2 白模门禁通过",
       "bom_count": 7,
-      "sdk_passed": false,
-      "lod0_tris": 1988,
-      "lod1_tris": 764,
+      "sdk_passed": true,
+      "lod0_tris": 2000,
+      "lod1_tris": 784,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 83.65,
-        "side": 71.17,
-        "back_or_top": 83.79,
-        "mean": 79.54
+        "front": 86.2,
+        "side": 80.45,
+        "back_or_top": 86.78,
+        "mean": 84.48
       },
-      "skewness_p95": 0.3704,
+      "skewness_p95": 0.4051,
       "envelope_error_mm": null,
-      "envelope_note": "LoD0/1 盒差 5.84 mm",
+      "envelope_note": "LoD0/1 盒差 5.8 mm",
       "floating_count": 0,
       "resolved_items": [
         "真实 3.8–4.2 mm Coons 曲面壁厚，零空气间隙与零隐蔽面",
@@ -246,19 +244,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/04_legs_assembled.webp",
-          "size_kb": 107.0
+          "size_kb": 110.1
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/04_legs_exploded.webp",
-          "size_kb": 75.6
+          "size_kb": 78.3
         }
       ],
       "model": {
         "path": "models/04_legs_lod0.glb",
-        "size_kb": 130.4,
-        "triangles": 1988,
-        "vertices": 2176,
+        "size_kb": 122.2,
+        "triangles": 2000,
+        "vertices": 2012,
         "skinned": true
       },
       "texture_stage": "cad_unbaked",
@@ -275,17 +273,17 @@
       "status_label": "R1 P0 清零 · 标杆精修中",
       "bom_count": 7,
       "sdk_passed": true,
-      "lod0_tris": 2496,
+      "lod0_tris": 2488,
       "lod1_tris": 1000,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 88.59,
-        "side": 85.41,
-        "back_or_top": 85.21,
-        "mean": 86.4
+        "front": 86.08,
+        "side": 84.44,
+        "back_or_top": 86.37,
+        "mean": 85.63
       },
-      "skewness_p95": 0.4323,
+      "skewness_p95": 0.4339,
       "envelope_error_mm": null,
       "envelope_note": "握持净空 16.22 mm",
       "floating_count": 0,
@@ -301,19 +299,19 @@
         {
           "label": "Assembly & 2x Macro",
           "path": "previews/05_weapon_assembled.webp",
-          "size_kb": 77.8
+          "size_kb": 77.6
         },
         {
           "label": "BOM Exploded Wireframe",
           "path": "previews/05_weapon_exploded.webp",
-          "size_kb": 71.7
+          "size_kb": 72.7
         }
       ],
       "model": {
         "path": "models/05_weapon_lod0.glb",
-        "size_kb": 163.9,
-        "triangles": 2496,
-        "vertices": 2775,
+        "size_kb": 171.5,
+        "triangles": 2488,
+        "vertices": 2926,
         "skinned": true
       },
       "texture_stage": "cad_unbaked",

@@ -24,16 +24,29 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from sync_workbench_data import OFFICIAL_JUGG_52_BONES  # noqa: E402
+from sync_workbench_data import (  # noqa: E402
+    OFFICIAL_JUGG_52_BONES,
+    RIGHT_PALM_BIND_M,
+    WEAPON_GRIP_OFFSET_FROM_SWORD1_BIND_M,
+)
 
 SITE_DIR = REPO_ROOT / "site"
 OUT_GLB = SITE_DIR / "models" / "juggernaut_anims.glb"
 OUT_MANIFEST = SITE_DIR / "data" / "jugg_animations.json"
 STATUS_JSON = SITE_DIR / "data" / "status.json"
+WEAPON_GLB = SITE_DIR / "models" / "05_weapon_lod0.glb"
 
 # Source2Viewer-CLI exports Source 2 inches * 0.0254 (meters), whereas the
 # workbench 52-bone base GLB uses Maya cm * 0.01 (1 / 2.54 of Source2Viewer meters).
 S2V_TO_WORKBENCH_SCALE = 1.0 / 2.54
+
+# Right-hand palm center (0.5 * (wrist_R + mid_0_R)) in Valve official sword_1 local
+# space (workbench meters), measured with 0.0 mm std across idle/run/attack/omni/victory.
+OFFICIAL_PALM_IN_SWORD1_LOCAL: tuple[float, float, float] = (-0.1228, -0.0637, -0.0163)
+# Clamp small per-clip handle-slide drift during held-sword frames while preserving
+# intentional sword-toss/spin frames (dist > 100 mm in idle_spin_sword / taunt).
+MAX_HELD_GRIP_DRIFT_M = 0.015
+HELD_GRIP_THRESHOLD_M = 0.10
 
 # Curated core Juggernaut animation set covering all combat, skill, locomotion,
 # loadout, and status verification poses.
@@ -203,7 +216,66 @@ def _pad4(b: bytes, pad_char: bytes = b"\x00") -> bytes:
     return b if rem == 0 else b + pad_char * (4 - rem)
 
 
+def _vnorm(v: tuple[float, float, float]) -> tuple[float, float, float]:
+    m = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    return (v[0] / m, v[1] / m, v[2] / m) if m > 1e-12 else (1.0, 0.0, 0.0)
+
+
+def _vcross(a: tuple[float, float, float], b: tuple[float, float, float]) -> tuple[float, float, float]:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def _mat3_to_quat(
+    c0: tuple[float, float, float],
+    c1: tuple[float, float, float],
+    c2: tuple[float, float, float],
+) -> tuple[float, float, float, float]:
+    """Convert 3x3 column-orthonormal rotation matrix [c0, c1, c2] to unit quaternion (x,y,z,w)."""
+    m00, m10, m20 = c0
+    m01, m11, m21 = c1
+    m02, m12, m22 = c2
+    tr = m00 + m11 + m22
+    if tr > 0.0:
+        s = 0.5 / math.sqrt(tr + 1.0)
+        return _qnorm(((m21 - m12) * s, (m02 - m20) * s, (m10 - m01) * s, 0.25 / s))
+    if m00 > m11 and m00 > m22:
+        s = 2.0 * math.sqrt(1.0 + m00 - m11 - m22)
+        return _qnorm((0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s))
+    if m11 > m22:
+        s = 2.0 * math.sqrt(1.0 + m11 - m00 - m22)
+        return _qnorm(((m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s))
+    s = 2.0 * math.sqrt(1.0 + m22 - m00 - m11)
+    return _qnorm(((m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s))
+
+
+def _compute_weapon_bind_basis_quat() -> tuple[float, float, float, float]:
+    """Measure 05_weapon_lod0.glb bind-pose (blade_tip, cutting_edge, blade_flat) orthonormal basis."""
+    b_tip = _vnorm((-0.2666, 0.9638, 0.0058))
+    if WEAPON_GLB.is_file():
+        wgltf, wbin = _load_glb(WEAPON_GLB)
+        pos_acc = wgltf["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+        pts = _read_accessor(wgltf, wbin, pos_acc)
+        if pts:
+            tip = max(pts, key=lambda p: p[1])
+            b_tip = _vnorm((
+                tip[0] - RIGHT_PALM_BIND_M[0],
+                tip[1] - RIGHT_PALM_BIND_M[1],
+                tip[2] - RIGHT_PALM_BIND_M[2],
+            ))
+    ref_flat = (0.0, 0.0, 1.0)
+    b_edge = _vnorm(_vcross(ref_flat, b_tip))
+    if b_edge[0] > 0.0:
+        b_edge = (-b_edge[0], -b_edge[1], -b_edge[2])
+    b_flat = _vnorm(_vcross(b_tip, b_edge))
+    return _mat3_to_quat(b_tip, b_edge, b_flat)
+
+
 def build_official_anim_pack(source_glb: Path) -> dict[str, Any]:
+    weapon_bind_rot_inv = _qconj(_compute_weapon_bind_basis_quat())
     src_gltf, src_bin = _load_glb(source_glb)
     src_nodes = src_gltf["nodes"]
     src_name_to_idx = {n.get("name"): i for i, n in enumerate(src_nodes) if "name" in n}
@@ -373,6 +445,41 @@ def build_official_anim_pack(source_glb: Path) -> dict[str, Any]:
                 delta_r_world[bname] = _qmul(wr, _qconj(br))
                 pos_world[bname] = wt
 
+            # Align sword_1 to official VPK sword_1 (+X tip, +Y edge, +Z flat) and right-hand palm grip
+            sw_sidx = src_name_to_idx.get("sword_1")
+            if sw_sidx is not None:
+                sw_wt, sw_wr = eval_anim(sw_sidx)
+                sw_dr = _qmul(sw_wr, weapon_bind_rot_inv)
+                delta_r_world["sword_1"] = sw_dr
+
+                wr_pos = pos_world["wrist_R"]
+                m0_pos = pos_world["mid_0_R"]
+                palm_t = (
+                    0.5 * (wr_pos[0] + m0_pos[0]),
+                    0.5 * (wr_pos[1] + m0_pos[1]),
+                    0.5 * (wr_pos[2] + m0_pos[2]),
+                )
+                off_w = _qrot(sw_wr, OFFICIAL_PALM_IN_SWORD1_LOCAL)
+                grip_off_w = (sw_wt[0] + off_w[0], sw_wt[1] + off_w[1], sw_wt[2] + off_w[2])
+                dv = (grip_off_w[0] - palm_t[0], grip_off_w[1] - palm_t[1], grip_off_w[2] - palm_t[2])
+                dist_palm = math.sqrt(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2])
+                if dist_palm <= HELD_GRIP_THRESHOLD_M and dist_palm > MAX_HELD_GRIP_DRIFT_M:
+                    scale_clamp = MAX_HELD_GRIP_DRIFT_M / dist_palm
+                    grip_target_w = (
+                        palm_t[0] + dv[0] * scale_clamp,
+                        palm_t[1] + dv[1] * scale_clamp,
+                        palm_t[2] + dv[2] * scale_clamp,
+                    )
+                else:
+                    grip_target_w = grip_off_w
+
+                rot_grip_off = _qrot(sw_dr, WEAPON_GRIP_OFFSET_FROM_SWORD1_BIND_M)
+                pos_world["sword_1"] = (
+                    grip_target_w[0] - rot_grip_off[0],
+                    grip_target_w[1] - rot_grip_off[1],
+                    grip_target_w[2] - rot_grip_off[2],
+                )
+
             # Convert world delta rotations & positions into workbench local bone space
             for bname, parent, _ in wb_bones:
                 if parent is None:
@@ -382,16 +489,12 @@ def build_official_anim_pack(source_glb: Path) -> dict[str, Any]:
                     p_dr = delta_r_world[parent]
                     p_inv = _qconj(p_dr)
                     lq = _qmul(p_inv, delta_r_world[bname])
-                    if bname == "sword_1":
-                        # Keep weapon origin locked to wrist_R socket in workbench skeleton
-                        lt = wb_local_bind[bname]
-                    else:
-                        dp = (
-                            pos_world[bname][0] - pos_world[parent][0],
-                            pos_world[bname][1] - pos_world[parent][1],
-                            pos_world[bname][2] - pos_world[parent][2],
-                        )
-                        lt = _qrot(p_inv, dp)
+                    dp = (
+                        pos_world[bname][0] - pos_world[parent][0],
+                        pos_world[bname][1] - pos_world[parent][1],
+                        pos_world[bname][2] - pos_world[parent][2],
+                    )
+                    lt = _qrot(p_inv, dp)
                 rot_frames[bname].append(lq)
                 pos_frames[bname].append(lt)
 

@@ -33,6 +33,11 @@ class Workbench3DViewer {
   constructor() {
     this.canvasWrap = document.getElementById("viewer3d-canvas");
     if (!this.canvasWrap) return;
+    window.__WORKBENCH_VIEWER__ = this;
+    this.assetVersion =
+      window.__WORKBENCH_ASSET_VER__ ||
+      document.querySelector('meta[name="workbench-asset-version"]')?.content ||
+      "20261230r3";
 
     this.hudEl = document.getElementById("viewer3d-hud");
     this.loadingEl = document.getElementById("viewer3d-loading");
@@ -189,6 +194,12 @@ class Workbench3DViewer {
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.003;
     this.scene.add(ring);
+  }
+
+  _withVer(url) {
+    if (!url || url.startsWith("blob:") || url.startsWith("data:")) return url;
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}v=${encodeURIComponent(this.assetVersion)}`;
   }
 
   _resize() {
@@ -623,6 +634,8 @@ class Workbench3DViewer {
       const action = this.heroMixer.clipAction(this.heroClips.get(clipName));
       action.stop().reset().play();
       this.heroActiveAction = action;
+      this.heroMixer.update(0);
+      if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
     }
 
     if (this.animSelectEl && this.animSelectEl.value !== clipName) {
@@ -707,9 +720,10 @@ class Workbench3DViewer {
     try {
       // 1. Load official Dota 2 Juggernaut base body & establish master 52-bone skeleton
       if (data.base_model && data.base_model.path) {
-        const baseGltf = await this.gltfLoader.loadAsync(`./${data.base_model.path}`);
+        const baseGltf = await this.gltfLoader.loadAsync(this._withVer(`./${data.base_model.path}`));
         this.heroRoot = baseGltf.scene;
         this.heroGroup.add(this.heroRoot);
+        this.heroRoot.updateMatrixWorld(true);
 
         this.heroRoot.traverse((obj) => {
           if (obj.isSkinnedMesh) {
@@ -728,6 +742,7 @@ class Workbench3DViewer {
             };
           }
         });
+        this.heroRoot.updateMatrixWorld(true);
         this.heroMixer = new THREE.AnimationMixer(this.heroRoot);
         this.skeletonHelper = new THREE.SkeletonHelper(this.heroRoot);
         this.skeletonHelper.visible = this.state.showSkeleton;
@@ -744,7 +759,7 @@ class Workbench3DViewer {
       await Promise.all(
         data.slots.map(async (slot) => {
           if (!slot.model || !slot.model.path) return;
-          const gltf = await this.gltfLoader.loadAsync(`./${slot.model.path}`);
+          const gltf = await this.gltfLoader.loadAsync(this._withVer(`./${slot.model.path}`));
           let targetMesh = null;
           gltf.scene.traverse((obj) => {
             if (obj.isMesh && !targetMesh) targetMesh = obj;
@@ -789,6 +804,7 @@ class Workbench3DViewer {
               this.playWardClip(defaultWard);
             }
           } else {
+            if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
             if (targetMesh.isSkinnedMesh && this.masterSkeleton) {
               targetMesh.bind(this.masterSkeleton, new THREE.Matrix4());
             }
@@ -820,8 +836,10 @@ class Workbench3DViewer {
         try {
           const manifestPath = data.hero_anim_pack.manifest_path || "data/jugg_animations.json";
           const [manifestRes, animGltf] = await Promise.all([
-            fetch(`./${manifestPath}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-            this.gltfLoader.loadAsync(`./${data.hero_anim_pack.path}`),
+            fetch(this._withVer(`./${manifestPath}`), { cache: "no-store" })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null),
+            this.gltfLoader.loadAsync(this._withVer(`./${data.hero_anim_pack.path}`)),
           ]);
           if (manifestRes && Array.isArray(manifestRes.animations)) {
             this.heroAnimManifest = manifestRes;
@@ -885,7 +903,7 @@ class Workbench3DViewer {
     if (!relPath) return null;
     const key = `${relPath}|${isColor ? "srgb" : "lin"}`;
     if (this.texCache.has(key)) return this.texCache.get(key);
-    const tex = this.textureLoader.load(`./${relPath}`);
+    const tex = this.textureLoader.load(this._withVer(`./${relPath}`));
     tex.flipY = false;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -1002,7 +1020,7 @@ class Workbench3DViewer {
       "02_Back": { t: [0, 1.22, -0.05], p: [-0.88, 1.35, -1.05] },
       "03_Arms": { t: [0, 1.05, 0], p: [0.95, 1.25, 1.28] },
       "04_Legs": { t: [0, 0.52, 0], p: [0.92, 0.68, 1.35] },
-      "05_Weapon": { t: [-0.68, 1.24, 0], p: [-0.2, 1.38, 1.55] },
+      "05_Weapon": { t: [-0.44, 1.08, 0.04], p: [-0.08, 1.24, 1.48] },
       "06_Ability2": { t: [0.86, 1.30, 0.08], p: [1.55, 1.38, 1.15] },
     };
     const cfg = targets[slotId];
@@ -1068,6 +1086,72 @@ class Workbench3DViewer {
       bone.position.copy(rest.pos);
       bone.quaternion.copy(rest.quat);
     }
+    if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
+  }
+
+  getRigDiagnostics() {
+    if (this.heroRoot) this.heroRoot.updateMatrixWorld(true);
+    if (this.masterSkeleton) this.masterSkeleton.update();
+    const worldPos = (name) => {
+      const b = this.bonesByName[name];
+      if (!b) return null;
+      const v = new THREE.Vector3();
+      b.getWorldPosition(v);
+      return [v.x, v.y, v.z];
+    };
+    const wristR = worldPos("wrist_R");
+    const mid0R = worldPos("mid_0_R");
+    const sword1 = worldPos("sword_1");
+    const head = worldPos("head");
+    const palm = wristR && mid0R ? [0.5 * (wristR[0] + mid0R[0]), 0.5 * (wristR[1] + mid0R[1]), 0.5 * (wristR[2] + mid0R[2])] : null;
+
+    let weaponGripWorld = null;
+    let gripToPalmMm = null;
+    const weaponEntry = this.slotEntries.get("05_Weapon");
+    if (weaponEntry?.mesh?.isSkinnedMesh) {
+      const mesh = weaponEntry.mesh;
+      mesh.updateMatrixWorld(true);
+      const posAttr = mesh.geometry.attributes.position;
+      let yMin = Infinity;
+      for (let i = 0; i < posAttr.count; i++) {
+        const y = posAttr.getY(i);
+        if (y < yMin) yMin = y;
+      }
+      const sum = new THREE.Vector3();
+      const tmp = new THREE.Vector3();
+      let cnt = 0;
+      for (let i = 0; i < posAttr.count; i++) {
+        const dy = posAttr.getY(i) - yMin;
+        if (dy >= 0.06 && dy <= 0.25) {
+          mesh.getVertexPosition(i, tmp);
+          tmp.applyMatrix4(mesh.matrixWorld);
+          sum.add(tmp);
+          cnt++;
+        }
+      }
+      if (cnt > 0) {
+        sum.divideScalar(cnt);
+        weaponGripWorld = [sum.x, sum.y, sum.z];
+        if (palm) {
+          const dx = sum.x - palm[0];
+          const dy = sum.y - palm[1];
+          const dz = sum.z - palm[2];
+          gripToPalmMm = Math.sqrt(dx * dx + dy * dy + dz * dz) * 1000.0;
+        }
+      }
+    }
+    return {
+      heroAnim: this.state.heroAnim,
+      clipCount: this.heroClips.size,
+      playing: this.state.playing,
+      wrist_R: wristR,
+      mid_0_R: mid0R,
+      sword_1: sword1,
+      head,
+      rightPalm: palm,
+      weaponGripWorld,
+      gripToPalmMm,
+    };
   }
 
   _animate() {

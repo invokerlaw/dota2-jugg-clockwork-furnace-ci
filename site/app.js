@@ -1,4 +1,11 @@
 (() => {
+  const ASSET_VER =
+    window.__WORKBENCH_ASSET_VER__ ||
+    document.querySelector('meta[name="workbench-asset-version"]')?.content ||
+    "20261230r3";
+  const withVer = (url) =>
+    url ? `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(ASSET_VER)}` : url;
+
   const state = {
     data: null,
     statusFilter: "all",
@@ -83,7 +90,7 @@
           </div>
 
           <div class="card-preview-wrap" data-open-lb="${fullIdx}">
-            <img src="${hero.path}" alt="${s.slot_id} preview" loading="lazy" />
+            <img src="${withVer(hero.path)}" alt="${s.slot_id} preview" loading="lazy" />
             <div class="preview-overlay">
               <span class="preview-chip">${hero.label}</span>
               <span class="preview-chip">${hero.size_kb} KB · ${s.previews.length} 图板</span>
@@ -202,7 +209,7 @@
     document.getElementById("lb-subtitle").textContent = `${slot.branch} @${slot.commit} · ${board.size_kb} KB`;
 
     const img = document.getElementById("lb-img");
-    img.src = board.path;
+    img.src = withVer(board.path);
     img.alt = `${slot.slot_id} ${board.label}`;
 
     const stage = document.getElementById("lb-stage");
@@ -292,7 +299,7 @@
 
   async function init() {
     wireControls();
-    const res = await fetch("./data/status.json", { cache: "no-store" });
+    const res = await fetch(withVer("./data/status.json"), { cache: "no-store" });
     if (!res.ok) throw new Error(`Failed to load status.json (${res.status})`);
     const data = await res.json();
     state.data = data;

@@ -98,6 +98,21 @@ OFFICIAL_JUGG_52_BONES: list[tuple[str, str | None, tuple[float, float, float]]]
 
 BONE_INDEX_BY_NAME = {name: i for i, (name, _, _) in enumerate(OFFICIAL_JUGG_52_BONES)}
 
+# Right-hand palm center in Bind Pose (meters, Y-up) = 0.5 * (wrist_R + mid_0_R)
+_BONE_WORLD_M = {name: (p[0] * 0.01, p[1] * 0.01, p[2] * 0.01) for name, _, p in OFFICIAL_JUGG_52_BONES}
+RIGHT_PALM_BIND_M: tuple[float, float, float] = (
+    0.5 * (_BONE_WORLD_M["wrist_R"][0] + _BONE_WORLD_M["mid_0_R"][0]),
+    0.5 * (_BONE_WORLD_M["wrist_R"][1] + _BONE_WORLD_M["mid_0_R"][1]),
+    0.5 * (_BONE_WORLD_M["wrist_R"][2] + _BONE_WORLD_M["mid_0_R"][2]),
+)
+WEAPON_GRIP_OFFSET_FROM_SWORD1_BIND_M: tuple[float, float, float] = (
+    RIGHT_PALM_BIND_M[0] - _BONE_WORLD_M["sword_1"][0],
+    RIGHT_PALM_BIND_M[1] - _BONE_WORLD_M["sword_1"][1],
+    RIGHT_PALM_BIND_M[2] - _BONE_WORLD_M["sword_1"][2],
+)
+# Translation-invariant W06 Tsuka grip band measured upward from pommel bottom (y_min)
+WEAPON_GRIP_DY_FROM_POMMEL_M: tuple[float, float] = (0.06, 0.25)
+
 SLOT_SPECS = [
     {
         "slot_id": "01_Head",
@@ -497,6 +512,7 @@ def _fbx_to_glb(
     skeleton_bones: list[tuple[str, str | None, tuple[float, float, float]]] | None = None,
     bone_pos_scale: float = 0.01,
     anim_fbx_clips: list[tuple[str, Path]] | None = None,
+    align_weapon_grip_to_palm: bool = False,
 ) -> dict[str, Any]:
     """Convert Binary FBX geometry + skin weights + optional real FBX animations to Y-up glTF 2.0 (.glb)."""
     _, nodes = _read_fbx_nodes(fbx_path.read_bytes())
@@ -724,6 +740,28 @@ def _fbx_to_glb(
 
     if not positions or not indices:
         raise ValueError(f"Empty mesh extracted from {fbx_path.name}")
+
+    if align_weapon_grip_to_palm:
+        y_min = min(positions[1::3])
+        dy_lo, dy_hi = WEAPON_GRIP_DY_FROM_POMMEL_M
+        y_lo, y_hi = y_min + dy_lo, y_min + dy_hi
+        gx_sum = gy_sum = gz_sum = 0.0
+        g_cnt = 0
+        for i in range(0, len(positions), 3):
+            py = positions[i + 1]
+            if y_lo <= py <= y_hi:
+                gx_sum += positions[i]
+                gy_sum += py
+                gz_sum += positions[i + 2]
+                g_cnt += 1
+        if g_cnt > 0:
+            dx = RIGHT_PALM_BIND_M[0] - (gx_sum / g_cnt)
+            dy = RIGHT_PALM_BIND_M[1] - (gy_sum / g_cnt)
+            dz = RIGHT_PALM_BIND_M[2] - (gz_sum / g_cnt)
+            for i in range(0, len(positions), 3):
+                positions[i] += dx
+                positions[i + 1] += dy
+                positions[i + 2] += dz
 
     v_count = len(positions) // 3
     i_count = len(indices)
@@ -1354,6 +1392,7 @@ def sync(
                     fallback_bone=str(spec.get("fallback_bone", "root")),
                     unit_scale=1.0,
                     z_up_to_y_up=True,
+                    align_weapon_grip_to_palm=(spec["slot_id"] == "05_Weapon"),
                 )
             total_glb_kb += model_info["size_kb"]
             if norm["lod0_tris"] is None:
