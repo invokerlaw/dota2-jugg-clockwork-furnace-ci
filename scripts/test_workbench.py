@@ -556,7 +556,7 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
         app_js = (SITE_DIR / "app.js").read_text(encoding="utf-8")
         viewer_js = VIEWER_JS.read_text(encoding="utf-8")
         status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
-        expected_ver = "20261230r6"
+        expected_ver = "20261230r7"
         self.assertEqual(status["project"].get("asset_version"), expected_ver)
         self.assertIn(f'content="{expected_ver}"', html)
         self.assertIn(f'window.__WORKBENCH_ASSET_VER__ = "{expected_ver}";', html)
@@ -573,7 +573,7 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
         self.assertIn("window.location.replace", app_js)
         self.assertIn("asset_version", app_js)
         self.assertIn(f'"{expected_ver}"', viewer_js)
-        for old_ver in ("20261230r4", "20261230r5"):
+        for old_ver in ("20261230r4", "20261230r5", "20261230r6"):
             self.assertNotIn(old_ver, html)
             self.assertNotIn(old_ver, app_js)
             self.assertNotIn(old_ver, viewer_js)
@@ -841,7 +841,161 @@ class TestOfficialJuggernautAnimations(unittest.TestCase):
             0,
             msg=f"Node runtime E2E failed (rc={proc.returncode}):\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
         )
-        self.assertIn("ALL 6 NODE DOM + THREE.JS RUNTIME REGRESSION TESTS PASSED!", proc.stdout)
+        self.assertIn("ALL 7 NODE DOM + THREE.JS RUNTIME REGRESSION TESTS PASSED!", proc.stdout)
+
+
+    def test_all_6_slots_baked_pbr_30_textures_quality_and_budget(self) -> None:
+        from PIL import Image
+        import numpy as np
+
+        status = json.loads(STATUS_JSON.read_text(encoding="utf-8"))
+        slots = status["slots"]
+        self.assertEqual(len(slots), 6)
+        channels = ("color", "normal", "metalness", "roughness", "emissive")
+        total_bytes = 0
+        emissive_slots = {"01_Head", "02_Back", "05_Weapon", "06_Ability2"}
+
+        for s in slots:
+            sid = s["slot_id"]
+            self.assertEqual(s.get("texture_stage"), "baked_pbr", f"{sid} must be baked_pbr")
+            tmap = s.get("textures") or {}
+            for ch in channels:
+                self.assertIn(ch, tmap, f"{sid} missing {ch} channel")
+                tp = SITE_DIR / tmap[ch]
+                self.assertTrue(tp.is_file(), f"Missing texture file: {tmap[ch]}")
+                total_bytes += tp.stat().st_size
+
+            # Color texture: 512x512 & multi-zone value contrast
+            col_arr = np.asarray(Image.open(SITE_DIR / tmap["color"]).convert("RGB"))
+            self.assertEqual(col_arr.shape[:2], (512, 512), f"{sid} color map must be 512x512")
+            self.assertGreaterEqual(float(col_arr.std()), 18.0, f"{sid} color map lacks contrast (flat color)")
+
+            # Normal texture: tangent-space B >= 128 everywhere
+            nrm_arr = np.asarray(Image.open(SITE_DIR / tmap["normal"]).convert("RGB"))
+            self.assertEqual(nrm_arr.shape[:2], (512, 512), f"{sid} normal map must be 512x512")
+            self.assertGreaterEqual(int(nrm_arr[:, :, 2].min()), 128, f"{sid} normal map has dead-black B < 128")
+
+            # Emissive slots must carry real incandescent emissive pixels
+            if sid in emissive_slots:
+                emi_arr = np.asarray(Image.open(SITE_DIR / tmap["emissive"]).convert("RGB"))
+                self.assertGreaterEqual(int(emi_arr.max()), 180, f"{sid} emissive map missing furnace glow")
+
+        # Include base body textures in <= 2.5 MB site texture budget
+        for rel in (status.get("base_model", {}).get("textures") or {}).values():
+            bp = SITE_DIR / rel
+            if bp.is_file():
+                total_bytes += bp.stat().st_size
+        self.assertLessEqual(total_bytes, 2560 * 1024, f"Total site textures exceed 2.5 MB: {total_bytes/1024:.1f} KB")
+
+    def test_default_hidden_base_internal_chassis_and_zero_base_protrusion(self) -> None:
+        import numpy as np
+
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        js = VIEWER_JS.read_text(encoding="utf-8")
+        self.assertIn('class="v3d-btn active" data-base-mode="hidden">纯机甲 (默认隐藏素体)</button>', html)
+        self.assertIn('data-base-mode="xray">素体穿模体检 (X-Ray)</button>', html)
+        self.assertIn('data-base-mode="solid">显示原始素体 (局内包络自检)</button>', html)
+        self.assertNotIn('data-base-mode="undersuit"', html)
+
+        for token in (
+            'baseMode: "hidden"',
+            'this.baseMesh.visible = false',
+            "roughnessMap",
+            "metalnessMap",
+            "new THREE.Color(0xffffff)",
+            "emissiveIntensity: emissiveMap ? 1.35 : 0.0",
+        ):
+            self.assertIn(token, js, f"viewer3d.js missing required token: {token}")
+
+        # Verify 01_Head, 02_Back, 03_Arms, 04_Legs all carry self-contained internal mechanical chassis <= 450 KB
+        for fn in ("01_head_lod0.glb", "02_back_lod0.glb", "03_arms_lod0.glb", "04_legs_lod0.glb"):
+            gp = SITE_DIR / "models" / fn
+            self.assertLessEqual(gp.stat().st_size, 450 * 1024, f"{fn} exceeds 450 KB budget")
+            g, _ = _load_glb(gp)
+            extras = g["meshes"][0].get("extras") or {}
+            self.assertGreater(int(extras.get("chassis_vertex_count", 0)), 100, f"{fn} missing internal mechanical chassis vertices")
+            self.assertGreater(int(extras.get("chassis_tri_count", 0)), 150, f"{fn} missing internal mechanical chassis triangles")
+
+        # Verify 4-view orthographic Z-buffer check: 0 juggernaut_base pixels protrude outside 01..04 slots in solid mode
+        import bake_6slot_pbr_materials as B
+
+        bg, bb = B.load_glb(SITE_DIR / "models" / "juggernaut_base.glb")
+        bp = bg["meshes"][0]["primitives"][0]
+        b_pos = B.read_accessor(bg, bb, bp["attributes"]["POSITION"]).astype(np.float32)
+        b_tris = B.read_accessor(bg, bb, bp["indices"]).reshape(-1, 3).astype(np.int32)
+
+        a_pos_l, a_tri_l = [], []
+        v_off = 0
+        for fn in ("01_head_lod0.glb", "02_back_lod0.glb", "03_arms_lod0.glb", "04_legs_lod0.glb"):
+            g, b = B.load_glb(SITE_DIR / "models" / fn)
+            pr = g["meshes"][0]["primitives"][0]
+            p = B.read_accessor(g, b, pr["attributes"]["POSITION"]).astype(np.float32)
+            t = B.read_accessor(g, b, pr["indices"]).reshape(-1, 3).astype(np.int32) + v_off
+            a_pos_l.append(p)
+            a_tri_l.append(t)
+            v_off += len(p)
+        a_pos = np.concatenate(a_pos_l, axis=0)
+        a_tris = np.concatenate(a_tri_l, axis=0)
+
+        W, H = 192, 192
+        for view_name, ax_u, ax_v, ax_d, sign_d in (
+            ("FRONT+Z", 0, 1, 2, 1.0),
+            ("BACK-Z", 0, 1, 2, -1.0),
+            ("LEFT+X", 2, 1, 0, 1.0),
+            ("RIGHT-X", 2, 1, 0, -1.0),
+        ):
+            z_armor = np.full((H, W), -1e9, dtype=np.float32)
+            au = (a_pos[:, ax_u] + 0.65) / 1.30 * W
+            av = a_pos[:, ax_v] / 1.85 * H
+            ad = a_pos[:, ax_d] * sign_d
+            for i0, i1, i2 in a_tris:
+                x0, y0, z0 = au[i0], av[i0], ad[i0]
+                x1, y1, z1 = au[i1], av[i1], ad[i1]
+                x2, y2, z2 = au[i2], av[i2], ad[i2]
+                bx0, bx1 = max(0, int(min(x0, x1, x2))), min(W - 1, int(max(x0, x1, x2)) + 1)
+                by0, by1 = max(0, int(min(y0, y1, y2))), min(H - 1, int(max(y0, y1, y2)) + 1)
+                if bx1 < bx0 or by1 < by0:
+                    continue
+                den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+                if abs(den) < 1e-5:
+                    continue
+                gx, gy = np.meshgrid(np.arange(bx0, bx1 + 1) + 0.5, np.arange(by0, by1 + 1) + 0.5)
+                w0 = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / den
+                w1 = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / den
+                w2 = 1.0 - w0 - w1
+                m = (w0 >= -0.01) & (w1 >= -0.01) & (w2 >= -0.01)
+                if m.any():
+                    zz = w0 * z0 + w1 * z1 + w2 * z2
+                    sub = z_armor[by0 : by1 + 1, bx0 : bx1 + 1]
+                    sub[m] = np.maximum(sub[m], zz[m])
+
+            z_base = np.full((H, W), -1e9, dtype=np.float32)
+            bu = (b_pos[:, ax_u] + 0.65) / 1.30 * W
+            bv = b_pos[:, ax_v] / 1.85 * H
+            bd = b_pos[:, ax_d] * sign_d
+            for i0, i1, i2 in b_tris:
+                x0, y0, z0 = bu[i0], bv[i0], bd[i0]
+                x1, y1, z1 = bu[i1], bv[i1], bd[i1]
+                x2, y2, z2 = bu[i2], bv[i2], bd[i2]
+                bx0, bx1 = max(0, int(min(x0, x1, x2))), min(W - 1, int(max(x0, x1, x2)) + 1)
+                by0, by1 = max(0, int(min(y0, y1, y2))), min(H - 1, int(max(y0, y1, y2)) + 1)
+                if bx1 < bx0 or by1 < by0:
+                    continue
+                den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+                if abs(den) < 1e-5:
+                    continue
+                gx, gy = np.meshgrid(np.arange(bx0, bx1 + 1) + 0.5, np.arange(by0, by1 + 1) + 0.5)
+                w0 = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / den
+                w1 = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / den
+                w2 = 1.0 - w0 - w1
+                m = (w0 >= 0) & (w1 >= 0) & (w2 >= 0)
+                if m.any():
+                    zz = w0 * z0 + w1 * z1 + w2 * z2
+                    sub = z_base[by0 : by1 + 1, bx0 : bx1 + 1]
+                    sub[m] = np.maximum(sub[m], zz[m])
+
+            leaked = int(((z_base > -1e8) & (z_base > z_armor + 0.0005)).sum())
+            self.assertEqual(leaked, 0, f"{view_name}: {leaked} juggernaut_base pixels protrude outside mecha envelope")
 
 
 if __name__ == "__main__":

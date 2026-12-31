@@ -2,7 +2,7 @@
   const ASSET_VER =
     window.__WORKBENCH_ASSET_VER__ ||
     document.querySelector('meta[name="workbench-asset-version"]')?.content ||
-    "20261230r6";
+    "20261230r7";
   const withVer = (url) =>
     url ? `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(ASSET_VER)}` : url;
 

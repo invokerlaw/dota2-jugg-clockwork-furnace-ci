@@ -60,7 +60,7 @@ class Workbench3DViewer {
     this.assetVersion =
       window.__WORKBENCH_ASSET_VER__ ||
       document.querySelector('meta[name="workbench-asset-version"]')?.content ||
-      "20261230r6";
+      "20261230r7";
 
     this.hudEl = document.getElementById("viewer3d-hud");
     this.loadingEl = document.getElementById("viewer3d-loading");
@@ -156,7 +156,7 @@ class Workbench3DViewer {
       playing: true,
       speed: 1.0,
       shader: "pbr",
-      baseMode: "solid",
+      baseMode: "hidden",
       showSkeleton: false,
       autoSpin: false,
       focusSlot: "all",
@@ -1058,6 +1058,7 @@ class Workbench3DViewer {
             this.baseMesh.castShadow = true;
             this.baseMesh.receiveShadow = true;
             this.baseMesh.frustumCulled = false;
+            this.baseMesh.visible = this.state.baseMode !== "hidden";
             this.masterSkeleton = obj.skeleton;
           }
           if (obj.isBone) {
@@ -1187,6 +1188,7 @@ class Workbench3DViewer {
       }
 
       this._applySlotMaterials();
+      this._applyBaseMaterial();
       if (this.loadingEl) this.loadingEl.style.display = "none";
       this._updateHud();
 
@@ -1226,9 +1228,11 @@ class Workbench3DViewer {
     if (!this.baseMesh) return;
     if (this.state.baseMode === "hidden") {
       this.baseMesh.visible = false;
+      this._updateHud();
       return;
     }
     this.baseMesh.visible = true;
+    const normalMap = this.baseTextures?.normal ? this._loadTex(this.baseTextures.normal, false) : null;
     if (this.state.baseMode === "xray") {
       this.baseMesh.material = new THREE.MeshStandardMaterial({
         color: 0x58a6ff,
@@ -1240,7 +1244,6 @@ class Workbench3DViewer {
       });
     } else {
       const map = this.baseTextures?.color ? this._loadTex(this.baseTextures.color, true) : null;
-      const normalMap = this.baseTextures?.normal ? this._loadTex(this.baseTextures.normal, false) : null;
       this.baseMesh.material = new THREE.MeshStandardMaterial({
         color: map ? 0xffffff : 0x8b6752,
         map,
@@ -1250,6 +1253,7 @@ class Workbench3DViewer {
         metalness: 0.08,
       });
     }
+    this._updateHud();
   }
 
   _applySlotMaterials() {
@@ -1262,6 +1266,7 @@ class Workbench3DViewer {
           const map = this._loadTex(t.color, true);
           const normalMap = t.normal ? this._loadTex(t.normal, false) : null;
           const metalnessMap = t.metalness ? this._loadTex(t.metalness, false) : null;
+          const roughnessMap = t.roughness ? this._loadTex(t.roughness, false) : null;
           const emissiveMap = t.emissive ? this._loadTex(t.emissive, true) : null;
           entry.mesh.material = new THREE.MeshStandardMaterial({
             color: 0xffffff,
@@ -1269,11 +1274,12 @@ class Workbench3DViewer {
             normalMap,
             normalScale: new THREE.Vector2(1.0, 1.0),
             metalnessMap,
-            metalness: metalnessMap ? 0.9 : 0.75,
-            roughness: 0.40,
-            emissive: emissiveMap ? new THREE.Color(0xff8a3d) : new THREE.Color(0x000000),
+            metalness: metalnessMap ? 1.0 : 0.78,
+            roughnessMap,
+            roughness: roughnessMap ? 1.0 : 0.40,
+            emissive: emissiveMap ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
             emissiveMap,
-            emissiveIntensity: emissiveMap ? 1.15 : 0.0,
+            emissiveIntensity: emissiveMap ? 1.35 : 0.0,
           });
         } else {
           entry.mesh.material = new THREE.MeshStandardMaterial({
@@ -1369,8 +1375,14 @@ class Workbench3DViewer {
         activeTris += entry.meta.model?.triangles || 0;
       }
     }
+    const baseModeLabel =
+      this.state.baseMode === "hidden"
+        ? "纯机甲 (52 骨驱动 · 隐藏素体)"
+        : this.state.baseMode === "xray"
+          ? "素体穿模体检 (X-Ray)"
+          : "原始素体 (局内包络自检)";
     const entries = [
-      ["底模: ", "juggernaut_base (52 骨)"],
+      ["底模: ", baseModeLabel],
       ["已穿戴: ", `${activeCount} / 6`],
       ["英雄动作: ", this._getClipLabel(this.state.heroAnim)],
       ["守卫动画: ", this.state.wardAnim],

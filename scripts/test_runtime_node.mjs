@@ -289,7 +289,7 @@ class MiniElement extends MiniNode {
   }
 }
 
-function createWorkbenchDom(assetVer = "20261230r6") {
+function createWorkbenchDom(assetVer = "20261230r7") {
   const root = new MiniElement("html");
   const head = new MiniElement("head");
   const body = new MiniElement("body");
@@ -383,7 +383,7 @@ function createWorkbenchDom(assetVer = "20261230r6") {
   return { doc, byId };
 }
 
-function createWindowEnv(doc, { href = "http://localhost:8000/workbench/", assetVer = "20261230r6" } = {}) {
+function createWindowEnv(doc, { href = "http://localhost:8000/workbench/", assetVer = "20261230r7" } = {}) {
   const listeners = new Map();
   const replacedUrls = [];
   const win = {
@@ -740,24 +740,24 @@ assert.ok(viewer, "Workbench3DViewer failed to instantiate on window.__WORKBENCH
   }
 
   const repA = await runAppCase({
-    localVer: "20261230r5",
-    remoteVer: "20261230r6",
+    localVer: "20261230r6",
+    remoteVer: "20261230r7",
     href: "http://localhost:8000/workbench/",
   });
   assert.equal(repA.length, 1, `Expected 1 location.replace on stale version, got ${repA.length}`);
-  assert.equal(new URL(repA[0]).searchParams.get("v"), "20261230r6");
+  assert.equal(new URL(repA[0]).searchParams.get("v"), "20261230r7");
 
   const repB = await runAppCase({
-    localVer: "20261230r6",
-    remoteVer: "20261230r6",
+    localVer: "20261230r7",
+    remoteVer: "20261230r7",
     href: "http://localhost:8000/workbench/",
   });
   assert.equal(repB.length, 0, "Must not call location.replace when versions match");
 
   const repC = await runAppCase({
-    localVer: "20261230r5",
-    remoteVer: "20261230r6",
-    href: "http://localhost:8000/workbench/?v=20261230r6",
+    localVer: "20261230r6",
+    remoteVer: "20261230r7",
+    href: "http://localhost:8000/workbench/?v=20261230r7",
   });
   assert.equal(repC.length, 0, "Must not loop location.replace when URL already carries latest ?v=");
 
@@ -765,4 +765,44 @@ assert.ok(viewer, "Workbench3DViewer failed to instantiate on window.__WORKBENCH
 }
 
 assert.equal(unhandledRejections.length, 0, `Unhandled rejections occurred: ${unhandledRejections}`);
-console.log("ALL 6 NODE DOM + THREE.JS RUNTIME REGRESSION TESTS PASSED!");
+
+// ===========================================================================
+// TEST 7: Default pure-mecha hidden baseMode + 52-bone rig active + 6/6 5-ch PBR
+//         + xray/solid self-check toggles
+// ===========================================================================
+{
+  assert.equal(viewer.state.baseMode, "hidden", "Default baseMode must be 'hidden'");
+  assert.equal(viewer.baseMesh.visible, false, "juggernaut_base mesh must be hidden by default");
+  assert.equal(viewer.masterSkeleton.bones.length, 52, "52-bone masterSkeleton must remain active while baseMesh is hidden");
+
+  for (const [slotId, entry] of viewer.slotEntries.entries()) {
+    const mat = entry.mesh.material;
+    assert.ok(mat.map, `${slotId} missing map`);
+    assert.ok(mat.normalMap, `${slotId} missing normalMap`);
+    assert.ok(mat.metalnessMap, `${slotId} missing metalnessMap`);
+    assert.ok(mat.roughnessMap, `${slotId} missing roughnessMap`);
+    assert.ok(mat.emissiveMap, `${slotId} missing emissiveMap`);
+    assert.equal(mat.metalness, 1.0, `${slotId} metalness must be 1.0 with metalnessMap`);
+    assert.equal(mat.roughness, 1.0, `${slotId} roughness must be 1.0 with roughnessMap`);
+    assert.equal(mat.emissive.getHex(), 0xffffff, `${slotId} emissive tint must be 0xffffff`);
+    assert.equal(mat.emissiveIntensity, 1.35, `${slotId} emissiveIntensity must be 1.35`);
+  }
+
+  // Toggle X-Ray & Solid Workshop envelope check modes and verify clean restore to hidden
+  viewer.state.baseMode = "xray";
+  viewer._applyBaseMaterial();
+  assert.equal(viewer.baseMesh.visible, true, "baseMesh must be visible in xray mode");
+  assert.equal(viewer.baseMesh.material.transparent, true, "xray mode must use transparent material");
+
+  viewer.state.baseMode = "solid";
+  viewer._applyBaseMaterial();
+  assert.equal(viewer.baseMesh.visible, true, "baseMesh must be visible in solid Workshop check mode");
+  assert.ok(viewer.baseMesh.material.map, "solid mode must bind original juggernaut_base color map");
+
+  viewer.state.baseMode = "hidden";
+  viewer._applyBaseMaterial();
+  assert.equal(viewer.baseMesh.visible, false, "baseMesh must hide again when returning to hidden mode");
+  console.log("[PASS] T7: Default hidden pure-mecha mode, 52-bone active rig, 6/6 5-ch PBR, and xray/solid toggles verified");
+}
+
+console.log("ALL 7 NODE DOM + THREE.JS RUNTIME REGRESSION TESTS PASSED!");

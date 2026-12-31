@@ -3,9 +3,9 @@
     "name": "Clockwork Furnace Blademaster",
     "hero": "Dota 2 Workshop · Juggernaut 6-Slot Set",
     "spec_version": "CAD/QA Gate v2.5 · 52-Bone Rig",
-    "generated_at_utc": "2026-12-30T21:13:24Z",
+    "generated_at_utc": "2026-12-31T01:44:04Z",
     "public_repo": "invokerlaw/dota2-jugg-clockwork-furnace-ci",
-    "asset_version": "20261230r6"
+    "asset_version": "20261230r7"
   },
   "base_model": {
     "path": "models/juggernaut_base.glb",
@@ -27,12 +27,12 @@
   "summary": {
     "total_slots": 6,
     "sdk_passed_slots": 4,
-    "mean_3view_iou_pct": 77.82,
+    "mean_3view_iou_pct": 78.7,
     "max_skewness_p95": 0.4231,
-    "total_floating_parts": 1,
+    "total_floating_parts": 0,
     "preview_total_kb": 1308.4,
     "preview_count": 14,
-    "model_total_kb": 1162.8,
+    "model_total_kb": 1338.2,
     "model_count": 7
   },
   "slots": [
@@ -84,9 +84,9 @@
       ],
       "model": {
         "path": "models/01_head_lod0.glb",
-        "size_kb": 210.5,
-        "triangles": 2848,
-        "vertices": 3653,
+        "size_kb": 233.0,
+        "triangles": 3406,
+        "vertices": 4029,
         "skinned": true
       },
       "texture_stage": "baked_pbr",
@@ -94,6 +94,7 @@
         "color": "textures/jugg_mecha_head_color.webp",
         "normal": "textures/jugg_mecha_head_normal.webp",
         "metalness": "textures/jugg_mecha_head_metalness.webp",
+        "roughness": "textures/jugg_mecha_head_roughness.webp",
         "emissive": "textures/jugg_mecha_head_emissive.webp"
       }
     },
@@ -144,39 +145,45 @@
       ],
       "model": {
         "path": "models/02_back_lod0.glb",
-        "size_kb": 156.2,
-        "triangles": 1980,
-        "vertices": 2684,
+        "size_kb": 186.6,
+        "triangles": 2906,
+        "vertices": 3174,
         "skinned": true
       },
-      "texture_stage": "cad_unbaked",
-      "textures": {}
+      "texture_stage": "baked_pbr",
+      "textures": {
+        "color": "textures/jugg_mecha_back_color.webp",
+        "normal": "textures/jugg_mecha_back_normal.webp",
+        "metalness": "textures/jugg_mecha_back_metalness.webp",
+        "roughness": "textures/jugg_mecha_back_roughness.webp",
+        "emissive": "textures/jugg_mecha_back_emissive.webp"
+      }
     },
     {
       "slot_id": "03_Arms",
       "title": "03_Arms · Hydraulic Gauntlets",
-      "subtitle": "7-Part Anti-Roughness v2.5 CNC BOM [A01..A07]",
+      "subtitle": "v3.0 Telescoping Sleeves & Hydraulic Gauntlets [A01..A07]",
       "branch": "feat/cad-clay-03-arms-bom",
-      "commit": "5199075",
+      "commit": "f3a4dbf",
       "updated_at": "2026-12-30T20:42:25+08:00",
       "status": "in_progress",
-      "status_label": "v2.5 去砖化重构完成 · 送审中",
+      "status_label": "v3.0 零悬浮重构 + 5通道PBR上线",
       "bom_count": 7,
       "sdk_passed": false,
-      "lod0_tris": 1480,
+      "lod0_tris": 1496,
       "lod1_tris": 600,
       "quad_ratio_pct": 100.0,
       "max_pole_valence": 5,
       "iou": {
-        "front": 78.72,
-        "side": 80.35,
-        "back_or_top": 80.91,
-        "mean": 79.99
+        "front": 86.39,
+        "side": 82.11,
+        "back_or_top": 87.24,
+        "mean": 85.25
       },
       "skewness_p95": 0.3775,
       "envelope_error_mm": 1.227,
       "envelope_note": "p95 1.227 mm (<=2.0)",
-      "floating_count": 1,
+      "floating_count": 0,
       "resolved_items": [
         "v2.5 抗粗糙重构：16 段肩甲弧面 + 双 8 段液压管 + 45° 加权法线",
         "HiPoly→LoD0 包络误差 p95 = 1.492 mm（均值 0.916 mm <= 2.0 mm）",
@@ -199,13 +206,19 @@
       ],
       "model": {
         "path": "models/03_arms_lod0.glb",
-        "size_kb": 125.0,
-        "triangles": 1480,
-        "vertices": 2126,
+        "size_kb": 198.0,
+        "triangles": 3632,
+        "vertices": 3314,
         "skinned": true
       },
-      "texture_stage": "cad_unbaked",
-      "textures": {}
+      "texture_stage": "baked_pbr",
+      "textures": {
+        "color": "textures/jugg_mecha_arms_color.webp",
+        "normal": "textures/jugg_mecha_arms_normal.webp",
+        "metalness": "textures/jugg_mecha_arms_metalness.webp",
+        "roughness": "textures/jugg_mecha_arms_roughness.webp",
+        "emissive": "textures/jugg_mecha_arms_emissive.webp"
+      }
     },
     {
       "slot_id": "04_Legs",
@@ -257,13 +270,19 @@
       ],
       "model": {
         "path": "models/04_legs_lod0.glb",
-        "size_kb": 130.6,
-        "triangles": 2000,
-        "vertices": 2178,
+        "size_kb": 180.1,
+        "triangles": 3538,
+        "vertices": 2973,
         "skinned": true
       },
-      "texture_stage": "cad_unbaked",
-      "textures": {}
+      "texture_stage": "baked_pbr",
+      "textures": {
+        "color": "textures/jugg_mecha_legs_color.webp",
+        "normal": "textures/jugg_mecha_legs_normal.webp",
+        "metalness": "textures/jugg_mecha_legs_metalness.webp",
+        "roughness": "textures/jugg_mecha_legs_roughness.webp",
+        "emissive": "textures/jugg_mecha_legs_emissive.webp"
+      }
     },
     {
       "slot_id": "05_Weapon",
@@ -320,8 +339,14 @@
         "vertices": 2924,
         "skinned": true
       },
-      "texture_stage": "cad_unbaked",
-      "textures": {}
+      "texture_stage": "baked_pbr",
+      "textures": {
+        "color": "textures/jugg_mecha_weapon_color.webp",
+        "normal": "textures/jugg_mecha_weapon_normal.webp",
+        "metalness": "textures/jugg_mecha_weapon_metalness.webp",
+        "roughness": "textures/jugg_mecha_weapon_roughness.webp",
+        "emissive": "textures/jugg_mecha_weapon_emissive.webp"
+      }
     },
     {
       "slot_id": "06_Ability2",
@@ -381,8 +406,14 @@
           "ACT_DOTA_DIE"
         ]
       },
-      "texture_stage": "cad_unbaked",
-      "textures": {}
+      "texture_stage": "baked_pbr",
+      "textures": {
+        "color": "textures/jugg_mecha_ward_color.webp",
+        "normal": "textures/jugg_mecha_ward_normal.webp",
+        "metalness": "textures/jugg_mecha_ward_metalness.webp",
+        "roughness": "textures/jugg_mecha_ward_roughness.webp",
+        "emissive": "textures/jugg_mecha_ward_emissive.webp"
+      }
     }
   ],
   "qa_gates": [
@@ -424,6 +455,12 @@
     }
   ],
   "evolution_log": [
+    {
+      "date": "2026-12-30",
+      "tag": "PBR 6-SLOT",
+      "title": "全 6 槽 5 通道 PBR 熔炉贴图烘焙上线 + 四槽深炭铁机械内骨骼底盘与默认纯机甲隐藏素体",
+      "detail": "新增确定性 6 槽 UV 零重叠重排与 5 通道 PBR 烘焙管线（color/normal/metalness/roughness/emissive 共 30 张 WebP，总重 ~0.50 MB）；3D 检视台默认彻底隐藏 juggernaut_base 原始身体（保留 52 骨驱动全套机甲与 17 条官方动作），并为 01_Head / 02_Back / 03_Arms / 04_Legs 补齐封闭深炭铁机械内骨骼底盘与完整机械手掌指节（全 360° 零透空断肢，且开启原始素体局内包络自检时 0 橘色肉体穿模）。"
+    },
     {
       "date": "2026-12-30",
       "tag": "SYNC",
